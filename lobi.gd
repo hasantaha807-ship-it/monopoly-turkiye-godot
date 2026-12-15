@@ -16,6 +16,7 @@ var arabalar = [
 ]
 
 const AYAR_DOSYASI := "user://cevrimici_profil.cfg"
+const ModTanimi = preload("res://modlar/mod_tanimi.gd")
 
 const RENK_KART := Color(0.06, 0.08, 0.12, 0.94)
 const RENK_SOLUK := Color(0.68, 0.72, 0.8)
@@ -46,12 +47,14 @@ var oda_isim_satiri: HBoxContainer
 var oda_isim_kutusu: LineEdit
 var cik_butonu: Button
 var enf_butonu: Button
+var mod_butonu: Button
 
 # Kaydedilen tercih (bir sonraki odaya bununla girilir)
 var tercih_araba := 0
 var tercih_renk := 0
 var cevrimdisi := false   # "Oyuna Başla" ile gelindiyse: ağ yok, sen + botlar
 var ayar_dosyasi_enflasyon := -1   # Kayıtlı enflasyon tercihi (oda kurarken kullanılır)
+var ayar_dosyasi_mod := ""         # Kayıtlı tahta (mod) tercihi
 
 
 func _ready():
@@ -329,11 +332,16 @@ func _oda_ekranini_kur():
 	var alt := HBoxContainer.new()
 	alt.add_theme_constant_override("separation", 20)
 	cik_butonu = _buton("ODADAN ÇIK", _on_odadan_cik_basildi, "tehlike", 100)
-	cik_butonu.custom_minimum_size.x = 380
+	cik_butonu.custom_minimum_size.x = 300
 	alt.add_child(cik_butonu)
+	# Mod (tahta): oda sahibi basınca modlar arasında döner (Türkiye → Dünya → ...)
+	mod_butonu = _buton("", _on_mod_basildi, "ikincil", 100)
+	mod_butonu.custom_minimum_size.x = 330
+	mod_butonu.add_theme_font_size_override("font_size", 24)
+	alt.add_child(mod_butonu)
 	# Enflasyon kuralı: oda sahibi basınca Kapalı → Normal → Yüksek arasında döner
 	enf_butonu = _buton("", _on_enf_basildi, "ikincil", 100)
-	enf_butonu.custom_minimum_size.x = 360
+	enf_butonu.custom_minimum_size.x = 330
 	enf_butonu.add_theme_font_size_override("font_size", 24)
 	alt.add_child(enf_butonu)
 	baslat_butonu = _buton("OYUNU BAŞLAT", _on_baslat_basildi, "birincil", 100)
@@ -458,8 +466,11 @@ func _profili_kaydet():
 	if Ag.sunucu_mu():
 		ayar_dosyasi_enflasyon = int(Ag.oyun_ayarlari.get("enflasyon", 1))
 		ayar.set_value("oyun", "enflasyon", ayar_dosyasi_enflasyon)
+		ayar_dosyasi_mod = str(Ag.oyun_ayarlari.get("mod", ModTanimi.VARSAYILAN))
 	elif ayar_dosyasi_enflasyon >= 0:
 		ayar.set_value("oyun", "enflasyon", ayar_dosyasi_enflasyon)
+	if ayar_dosyasi_mod != "":
+		ayar.set_value("oyun", "mod", ayar_dosyasi_mod)
 	ayar.save(AYAR_DOSYASI)
 
 
@@ -471,9 +482,11 @@ func _profil_ayarlarini_yukle():
 		tercih_renk = clampi(int(ayar.get_value("profil", "renk", 0)), 0, Ag.RENKLER.size() - 1)
 		set_meta("son_ip", str(ayar.get_value("profil", "son_ip", "")))
 		ayar_dosyasi_enflasyon = clampi(int(ayar.get_value("oyun", "enflasyon", 1)), 0, 2)
+		ayar_dosyasi_mod = str(ayar.get_value("oyun", "mod", ""))
 	# Odayı biz kuracaksak kayıtlı enflasyon tercihiyle başla (katılınca oda sahibininki gelir)
 	if not Ag.online:
 		Ag.oyun_ayarlari["enflasyon"] = ayar_dosyasi_enflasyon if ayar_dosyasi_enflasyon >= 0 else 1
+		_kayitli_modu_uygula()
 
 
 # ----------------------------------------------------------
@@ -483,11 +496,26 @@ func _on_oda_kur_basildi():
 	_profili_kaydet()
 	# Başka bir odadan çıkıp kendi odamızı kuruyorsak kendi enflasyon tercihimize dön
 	Ag.oyun_ayarlari["enflasyon"] = ayar_dosyasi_enflasyon if ayar_dosyasi_enflasyon >= 0 else 1
+	_kayitli_modu_uygula()
 	Ag.oda_aramayi_durdur()
 	if Ag.oda_kur():
 		_lobi_yenile()
 	else:
 		Ag.oda_aramaya_basla()
+
+
+# Odayı biz kuruyorsak son seçtiğimiz tahtayla başla
+func _kayitli_modu_uygula():
+	var m: String = ayar_dosyasi_mod if ModTanimi.MODLAR.has(ayar_dosyasi_mod) else ModTanimi.VARSAYILAN
+	Ag.oyun_ayarlari["mod"] = m
+	Ag.oyun_ayarlari["mod_ozet"] = ModTanimi.ozet_hesapla(m)
+
+
+func _on_mod_basildi():
+	var liste: Array = ModTanimi.MODLAR
+	var simdiki: int = liste.find(str(Ag.oyun_ayarlari.get("mod", ModTanimi.VARSAYILAN)))
+	Ag.ayar_degistir("mod", liste[(simdiki + 1) % liste.size()])
+	_profili_kaydet()
 
 
 func _katil(ip: String):
@@ -556,6 +584,8 @@ func _odalari_yenile():
 	for ip in Ag.bulunan_odalar.keys():
 		var oda = Ag.bulunan_odalar[ip]
 		var metin = "%s  ·  %d/%d oyuncu" % [oda["oda"], oda["kisi"], Ag.MAKS_OYUNCU]
+		if str(oda.get("mod", "")) != "":
+			metin += "  ·  " + str(oda["mod"])
 		if oda["basladi"]:
 			metin += "  ·  oyun sürüyor, geri dön"
 		var hedef_ip: String = ip
@@ -631,6 +661,9 @@ func _lobi_yenile():
 	var enf = clampi(int(Ag.oyun_ayarlari.get("enflasyon", 1)), 0, 2)
 	enf_butonu.text = "ENFLASYON: " + Ag.ENFLASYON_ADLARI[enf] + "\n" + Ag.ENFLASYON_ACIKLAMALARI[enf]
 	enf_butonu.disabled = not sunucu
+	var mod_bilgisi: Dictionary = ModTanimi.bilgi(str(Ag.oyun_ayarlari.get("mod", ModTanimi.VARSAYILAN)))
+	mod_butonu.text = "TAHTA: " + str(mod_bilgisi["ad"]) + "\n" + str(mod_bilgisi["aciklama"])
+	mod_butonu.disabled = not sunucu
 	baslat_butonu.disabled = Ag.yuvalar.size() < 2
 	if sunucu and Ag.yuvalar.size() < 2:
 		oda_durum_etiketi.text = "Başlatmak için en az 2 oyuncu gerekli. Bot ekle." if cevrimdisi else "Başlatmak için en az 2 oyuncu gerekli. Arkadaşını bekle ya da bot ekle."

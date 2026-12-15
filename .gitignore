@@ -9,3 +9,5 @@ Godot_v*.exe
 *.apk
 *.aab
 *.idsig
+# Yerel deneme ayarı (pencereli test için)
+override.cfg

@@ -6,7 +6,7 @@ extends Node
 # Oyun mantığının ağ kısmı node_2d.gd içindedir.
 # ==========================================================
 
-const SURUM := 6                 # Farklı sürümler birbirine bağlanmasın diye (2: ihale, tekel, enflasyon; 3: şans destesi; 4: tepkiler, bot kişilikleri; 5: takas; 6: seçmeli kira kalkanı)
+const SURUM := 7                 # Farklı sürümler birbirine bağlanmasın diye (2: ihale, tekel, enflasyon; 3: şans destesi; 4: tepkiler, bot kişilikleri; 5: takas; 6: seçmeli kira kalkanı; 7: modlar)
 const OYUN_PORTU := 7777         # ENet (oyun trafiği)
 const KESIF_PORTU := 7778        # UDP yayını (oda bulma)
 const MAKS_OYUNCU := 4
@@ -19,6 +19,7 @@ const RENK_ADLARI := ["Kırmızı", "Mavi", "Sarı", "Yeşil", "Turuncu", "Mor",
 const ARABA_SAYISI := 5
 const ENFLASYON_ADLARI := ["KAPALI", "NORMAL", "YÜKSEK"]
 const ENFLASYON_ACIKLAMALARI := ["kiralar sabit kalır", "her 10 turda kira +%20", "her 8 turda kira +%25"]
+const ModTanimi = preload("res://modlar/mod_tanimi.gd")
 
 signal lobi_degisti
 signal odalar_degisti
@@ -30,14 +31,16 @@ signal oyuncu_geri_dondu(indeks: int, peer_id: int)
 var online := false
 var cevrimdisi_oda := false       # Tek cihazda botlara karşı oyun için aynı oda ekranı
 var acilis_modu := ""             # Ana menü lobiyi "cevrimdisi" modda açmak isterse
-var oyun_ayarlari := {"enflasyon": 1}   # Oda sahibinin seçtiği kurallar (0 kapalı, 1 normal, 2 yüksek)
+# Oda sahibinin seçtiği kurallar: enflasyon (0 kapalı, 1 normal, 2 yüksek) ve mod (tahta).
+# mod_ozet: mod dosyasının özeti; istemci kendi dosyasıyla karşılaştırır (herkes aynı tahtayı oynasın)
+var oyun_ayarlari := {"enflasyon": 1, "mod": "turkiye", "mod_ozet": ""}
 var oyun_basladi := false
 var yeniden_baglaniyor := false   # Oyun ortasında geri dönen istemci
 var yuvalar: Array = []           # [{peer, isim, araba, renk(indeks), bot, bagli}]
 var yerel_indeks := -1
 var profil := {"isim": "", "araba": 0, "renk": 0}
 var son_mesaj := ""               # Ana menüde gösterilecek bilgi
-var bulunan_odalar := {}          # ip -> {oda, kisi, basladi, zaman}
+var bulunan_odalar := {}          # ip -> {oda, kisi, basladi, mod, zaman}
 var hazir_peerler := {}           # Oyun sahnesini yüklemiş peer'lar (sunucuda)
 var oyun_sahnesi: Node = null     # Komutların iletileceği oyun sahnesi (node_2d)
 var _bekleyen_komutlar: Array = []  # Sahne yüklenmeden gelen komutlar
@@ -170,12 +173,19 @@ func ayar_degistir(anahtar: String, deger):
 	if not sunucu_mu() or oyun_basladi:
 		return
 	oyun_ayarlari[anahtar] = deger
+	if anahtar == "mod":
+		oyun_ayarlari["mod_ozet"] = ModTanimi.ozet_hesapla(str(deger))
 	_lobi_yayinla()
 
 
 func oyunu_baslat():
 	if not sunucu_mu() or oyun_basladi or yuvalar.size() < 2:
 		return
+	var mod_id := str(oyun_ayarlari.get("mod", ModTanimi.VARSAYILAN))
+	if not ModTanimi.MODLAR.has(mod_id):
+		mod_id = ModTanimi.VARSAYILAN
+	oyun_ayarlari["mod"] = mod_id
+	oyun_ayarlari["mod_ozet"] = ModTanimi.ozet_hesapla(mod_id)
 	if cevrimdisi_oda:
 		_globali_doldur()
 		cevrimdisi_oda = false
@@ -357,6 +367,7 @@ func _process(delta):
 					"oda": str(veri.get("oda", "?")),
 					"kisi": int(veri.get("kisi", 0)),
 					"basladi": bool(veri.get("basladi", false)),
+					"mod": str(veri.get("mod", "")),
 					"zaman": Time.get_ticks_msec()
 				}
 				degisti = true
@@ -375,7 +386,8 @@ func _yayin_yap():
 		"surum": SURUM,
 		"oda": yuvalar[0]["isim"] if yuvalar.size() > 0 else "Oda",
 		"kisi": yuvalar.size(),
-		"basladi": oyun_basladi
+		"basladi": oyun_basladi,
+		"mod": ModTanimi.bilgi(str(oyun_ayarlari.get("mod", ModTanimi.VARSAYILAN)))["ad"]
 	}).to_utf8_buffer()
 	var hedefler := ["255.255.255.255"]
 	for ip in yerel_ipler():
@@ -484,6 +496,8 @@ func _reddedildi(mesaj: String):
 
 @rpc("authority", "call_local", "reliable")
 func _lobi_guncelle(liste: Array, ayarlar: Dictionary):
+	if not _mod_uygun_mu(ayarlar):
+		return
 	yuvalar = liste
 	oyun_ayarlari = ayarlar
 	_yerel_indeksi_bul()
@@ -492,6 +506,8 @@ func _lobi_guncelle(liste: Array, ayarlar: Dictionary):
 
 @rpc("authority", "call_local", "reliable")
 func _oyunu_baslat_rpc(liste: Array, ayarlar: Dictionary):
+	if not _mod_uygun_mu(ayarlar):
+		return
 	yuvalar = liste
 	oyun_ayarlari = ayarlar
 	_yerel_indeksi_bul()
@@ -506,6 +522,8 @@ func _oyunu_baslat_rpc(liste: Array, ayarlar: Dictionary):
 
 @rpc("authority", "call_remote", "reliable")
 func _yeniden_katil_rpc(liste: Array, indeks: int, ayarlar: Dictionary):
+	if not _mod_uygun_mu(ayarlar):
+		return
 	yuvalar = liste
 	oyun_ayarlari = ayarlar
 	yerel_indeks = indeks
@@ -535,6 +553,24 @@ func _lobi_yayinla():
 		lobi_degisti.emit()
 		return
 	_lobi_guncelle.rpc(yuvalar, oyun_ayarlari)
+
+
+# İstemci: oda sahibinin seçtiği mod bende var mı, içeriği aynı mı? Değilse odadan çık ve söyle.
+func _mod_uygun_mu(ayarlar: Dictionary) -> bool:
+	if sunucu_mu():
+		return true
+	var mod_id := str(ayarlar.get("mod", ModTanimi.VARSAYILAN))
+	var ozet := str(ayarlar.get("mod_ozet", ""))
+	var benim := ModTanimi.ozet_hesapla(mod_id)
+	if benim != "" and (ozet == "" or ozet == benim):
+		return true
+	var ad: String = str(ModTanimi.bilgi(mod_id)["ad"]) if benim != "" else mod_id
+	ayril()
+	if benim == "":
+		durum_mesaji.emit("Bu odada \"" + ad + "\" modu seçili ama sendeki oyunda bu mod yok. Oyunun son sürümünü yükle.")
+	else:
+		durum_mesaji.emit("Bu odadaki \"" + ad + "\" modu sendekinden farklı. Herkes oyunun aynı sürümünü kullanmalı.")
+	return false
 
 
 func _reddet(peer_id: int, mesaj: String):

@@ -94,11 +94,15 @@ var araba_kaplamalari = [
 	preload("res://Arabalar/kamyonet.png")
 ]
 
-var harita_sirasi = [
-	"Baslangic", "Samsun", "Trabzon", "Sivas", "Kastamonu", 
-	"Sinop", "Sans_Karti", "Bayburt", "Kars", "Ordu", 
-	"Konya", "Hapishane", "Sakarya", "Eskisehir", "Sans_Karti", 
-	"Adana", "Gaziantep", "Kocaeli", "Bursa", "Adiyaman", 
+# Tahtadaki kareler sırayla (kimlikler). Moddan doldurulur: _modu_yukle()
+var harita_sirasi: Array = []
+# Sahnedeki kira etiketleri Türkiye tahtasının şehir adlarıyla adlandırılmış; başka modda
+# aynı konumdaki etiket o modun şehir kimliğiyle yeniden adlandırılır.
+const SAHNE_ETIKET_ADLARI := [
+	"Baslangic", "Samsun", "Trabzon", "Sivas", "Kastamonu",
+	"Sinop", "Sans_Karti", "Bayburt", "Kars", "Ordu",
+	"Konya", "Hapishane", "Sakarya", "Eskisehir", "Sans_Karti",
+	"Adana", "Gaziantep", "Kocaeli", "Bursa", "Adiyaman",
 	"Sans_Karti", "Ankara", "Istanbul"
 ]
 
@@ -113,7 +117,7 @@ var ihale_verileri = {"sehir": "", "guncel_teklif": 0, "kazanan_indeks": -1, "sa
 
 # --- RENK GRUPLARI (TEKEL) ---
 var gruplar := {}                  # grup rengi -> tahtadaki sırasıyla şehirler
-const GORUNEN_ADLAR := {"Eskisehir": "Eskişehir", "Adiyaman": "Adıyaman", "Istanbul": "İstanbul"}
+var gorunen_adlar := {}           # şehir kimliği -> ekranda görünen ad (moddan)
 
 # --- ENFLASYON ---
 var tur_sayaci := 0                # tamamlanan tur (her oyuncu bir kez oynayınca +1)
@@ -134,26 +138,11 @@ var _salla_ipucu_gosterildi := false
 var _ekstra_zar_bekliyor := false   # telefonda: ekstra zar seçildi, sallama bekleniyor
 var _ekstra_buton_metni := ""
 
-var sehirler = {
-	"Samsun": {"fiyat": 180, "baslangic_kirasi": 40, "renk": Color(0.8, 0.4, 0.6)},
-	"Trabzon": {"fiyat": 160, "baslangic_kirasi": 35, "renk": Color(0.8, 0.4, 0.6)},
-	"Sivas": {"fiyat": 140, "baslangic_kirasi": 30, "renk": Color(0.4, 0.8, 0.9)},
-	"Kastamonu": {"fiyat": 120, "baslangic_kirasi": 25, "renk": Color(0.4, 0.8, 0.9)},
-	"Sinop": {"fiyat": 100, "baslangic_kirasi": 20, "renk": Color(0.4, 0.8, 0.9)},
-	"Bayburt": {"fiyat": 80, "baslangic_kirasi": 15, "renk": Color(0.5, 0.3, 0.2)},
-	"Kars": {"fiyat": 60, "baslangic_kirasi": 10, "renk": Color(0.5, 0.3, 0.2)},
-	"Ordu": {"fiyat": 80, "baslangic_kirasi": 15, "renk": Color(0.9, 0.6, 0.2)},
-	"Konya": {"fiyat": 220, "baslangic_kirasi": 50, "renk": Color(0.9, 0.6, 0.2)},
-	"Sakarya": {"fiyat": 240, "baslangic_kirasi": 55, "renk": Color(0.8, 0.2, 0.2)},
-	"Eskisehir": {"fiyat": 260, "baslangic_kirasi": 60, "renk": Color(0.8, 0.2, 0.2)},
-	"Adana": {"fiyat": 280, "baslangic_kirasi": 65, "renk": Color(0.8, 0.2, 0.2)},
-	"Gaziantep": {"fiyat": 300, "baslangic_kirasi": 70, "renk": Color(0.9, 0.8, 0.2)},
-	"Kocaeli": {"fiyat": 320, "baslangic_kirasi": 75, "renk": Color(0.9, 0.8, 0.2)},
-	"Bursa": {"fiyat": 350, "baslangic_kirasi": 80, "renk": Color(0.2, 0.6, 0.3)},
-	"Adiyaman": {"fiyat": 600, "baslangic_kirasi": 150, "renk": Color(0.2, 0.6, 0.3)},
-	"Ankara": {"fiyat": 450, "baslangic_kirasi": 100, "renk": Color(0.2, 0.4, 0.8)},
-	"Istanbul": {"fiyat": 500, "baslangic_kirasi": 120, "renk": Color(0.2, 0.4, 0.8)}
-}
+# --- MOD ---
+const ModTanimi = preload("res://modlar/mod_tanimi.gd")
+var aktif_mod: RefCounted = null
+var pb := "TL"                   # para birimi (moddan)
+var sehirler := {}                 # şehir kimliği -> {fiyat, baslangic_kirasi, renk} (moddan)
 
 
 # ==========================================
@@ -162,37 +151,12 @@ var sehirler = {
 # tur: "oyuncu" (oyuncu seçtirir), "sehir" (şehir seçtirir), "herkes" (herkesi etkiler),
 #      "el" (elde saklanır), "para", "hareket"
 # ==========================================
-const KART_BILGILERI := {
-	"dogum_gunu": {"baslik": "DOĞUM GÜNÜ HEDİYESİ", "tur": "oyuncu", "metin": "Bugün senin doğum günün! İstediğin bir oyuncu sana [b]100 TL[/b] hediye eder."},
-	"borc_senedi": {"baslik": "BORÇ SENEDİ", "tur": "oyuncu", "metin": "İstediğin bir oyuncudan [b]150 TL[/b] borç al. Karşılığında o oyuncu, senin bir sonraki turuna kadar şehirlerinde kira ödemez."},
-	"hayirsever": {"baslik": "HAYIRSEVER", "tur": "oyuncu", "metin": "İstediğin bir oyuncuya [b]100 TL[/b] bağışla. İyilik karşılıksız kalmaz: eline bir [b]Kira Kalkanı[/b] kartı geçer."},
-	"yer_degistirme": {"baslik": "YER DEĞİŞTİRME", "tur": "oyuncu", "metin": "İstediğin bir oyuncuyla arabanın yerini değiştir. Kimse kira ödemez, sadece arabalar yer değiştirir."},
-	"komsu_pazarligi": {"baslik": "KOMŞU PAZARLIĞI", "tur": "sehir", "metin": "Başka bir oyuncunun katsız bir şehrini liste fiyatından satın alabilirsin; satmayı reddedemez. Tekel grubundaki şehirler alınamaz."},
-	"hapse_yolla": {"baslik": "HAPSE YOLLA", "tur": "oyuncu", "metin": "İstediğin bir oyuncuyu doğruca [b]hapse[/b] gönder!"},
-	"dugun": {"baslik": "DÜĞÜN DAVETİYESİ", "tur": "herkes", "metin": "Düğünün var! Her oyuncu sana [b]50 TL[/b] takı takar."},
-	"cay_ocagi": {"baslik": "ÇAY OCAĞI", "tur": "herkes", "metin": "En zengin oyuncu herkese [b]30 TL[/b] çay parası öder."},
-	"bayram_harcligi": {"baslik": "BAYRAM HARÇLIĞI", "tur": "herkes", "metin": "En fakir oyuncu bankadan [b]100 TL[/b] harçlık alır."},
-	"yazi_tura": {"baslik": "YAZI TURA", "tur": "herkes", "metin": "Senden sonra oynayacak oyuncuyla [b]100 TL[/b]'sine yazı tura atıyorsun! Tura gelirse sen kazanırsın."},
-	"dedikodu": {"baslik": "DEDİKODU", "tur": "herkes", "metin": "Mahallede dedikodu yayıldı: herkesin toplam serveti (para + mülk) ortaya döküldü!"},
-	"torpil": {"baslik": "TORPİL", "tur": "el", "metin": "Elinde saklanır. Hapse girmen gerektiğinde otomatik kullanılır ve [b]hapse girmezsin[/b]."},
-	"kira_kalkani": {"baslik": "KİRA KALKANI", "tur": "el", "metin": "Elinde saklanır. Kira ödeyeceğin bir şehre geldiğinde [b]kullanıp kullanmamayı sen seçersin[/b]: kullanırsan o kirayı ödemezsin. Küçük kiralarda harcama, pahalı bir şehre sakla!"},
-	"cift_zar": {"baslik": "ÇİFT ZAR", "tur": "el", "metin": "Elinde saklanır. İstediğin bir turda Ekstra Zar'ı [b]bedava[/b] atarsın."},
-	"ihale_karti": {"baslik": "İHALE KARTI", "tur": "el", "metin": "Elinde saklanır. Kazandığın bir sonraki banka ihalesinde [b]%20 indirim[/b] alırsın."},
-	"vergi_affi": {"baslik": "VERGİ AFFI", "tur": "para", "metin": "Devlet vergi affı çıkardı! Bankadan [b]150 TL[/b] al."},
-	"trafik_cezasi": {"baslik": "TRAFİK CEZASI", "tur": "para", "metin": "Radara yakalandın! Bankaya [b]100 TL[/b] öde."},
-	"emlak_vergisi": {"baslik": "EMLAK VERGİSİ", "tur": "para", "metin": "Sahip olduğun her kat için [b]25 TL[/b] emlak vergisi öde. (Plaza 4 kat sayılır.)"},
-	"bayram_trafigi": {"baslik": "BAYRAM TRAFİĞİ", "tur": "hareket", "metin": "Yollar kilit! [b]3 kare geri[/b] git."},
-	"otoyol": {"baslik": "OTOYOL AÇILDI", "tur": "hareket", "metin": "Yeni otoyol açıldı! Doğruca [b]Başlangıç[/b]'a git ve maaşını al."},
-	"ucak_bileti": {"baslik": "UÇAK BİLETİ", "tur": "sehir", "metin": "İstediğin [b]boş şehre[/b] uç! Almak isteyip istemediğine orada karar verirsin."},
-	"yanlis_adres": {"baslik": "YANLIŞ ADRES", "tur": "hareket", "metin": "Polis seni başkasıyla karıştırdı! Doğruca [b]hapse[/b] git."},
-	"kentsel_donusum": {"baslik": "KENTSEL DÖNÜŞÜM", "tur": "para", "metin": "Tekelindeki en ucuz şehre [b]bedava bir kat[/b] çıkılır. Kat çıkabileceğin şehir yoksa devlet [b]100 TL[/b] destek verir."},
-	"piyango": {"baslik": "PİYANGO", "tur": "para", "metin": "Bilet aldın, zar atılıyor! [b]6[/b] gelirse [b]300 TL[/b] kazanırsın; gelmezse 30 TL bilet parası ödersin."}
-}
+var KART_BILGILERI := {}          # kart kimliği -> {baslik, tur, metin} (moddan; anahtarlar desteyi oluşturur)
 const ELDE_KART_ADLARI := {"torpil": "Torpil", "kira_kalkani": "Kira Kalkanı", "cift_zar": "Çift Zar", "ihale_karti": "İhale Kartı"}
 const EL_SINIRI := 2                          # Bir oyuncu elinde en fazla kaç kart tutabilir
 # Deneme için: doluysa oyunun başında kartlar önce bu sırayla çekilir (ör. ["piyango", "torpil"])
 const TEST_DESTESI: Array = []
-const DESTE_KONUMU := Vector2(1461, 640)      # Tahtada zarların üstü: en üstteki kartın sol üst köşesi
+var DESTE_KONUMU := Vector2(1461, 640)        # En üstteki kartın sol üst köşesi; mod "deste_konumu" ile değiştirebilir
 const DESTE_KART_BOYU := Vector2(112, 146)
 
 var _deste: Array = []              # Sunucu: çekilecek kartlar (sondan çekilir)
@@ -758,6 +722,7 @@ func _para_sesini_tek_cal():
 
 func _ready():
 	online = Ag.online and Ag.oyun_basladi
+	_modu_yukle(str(Ag.oyun_ayarlari.get("mod", ModTanimi.VARSAYILAN)))
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	tapu_karti.hide()
 	bildirim_paneli.hide()
@@ -819,6 +784,7 @@ func _ready():
 	_insa_arayuzunu_kur()
 	_desteyi_kur()
 	_kart_arayuzunu_kur()
+	taktiksel_zar_butonu.text = taktiksel_zar_butonu.text.replace("TL", pb)   # sahnedeki yazı moda göre
 	_ekstra_buton_metni = taktiksel_zar_butonu.text
 	_tepki_arayuzunu_kur()
 	_dunya_orijin = position
@@ -939,9 +905,9 @@ func arayuzu_guncelle():
 				ek = " (bağlantı yok)"
 
 			if i == aktif_oyuncu_indeksi:
-				bakiye_metni += "[b][color=#" + hex_renk + "]▶ " + o["isim"] + ek + " : " + str(o["para"]) + " ₺[/color][/b]\n" + _el_satiri(o) + "\n"
+				bakiye_metni += "[b][color=#" + hex_renk + "]▶ " + o["isim"] + ek + " : " + str(o["para"]) + " " + _para_simgesi() + "[/color][/b]\n" + _el_satiri(o) + "\n"
 			else:
-				bakiye_metni += "[color=#" + hex_renk + "]   " + o["isim"] + ek + " : " + str(o["para"]) + " ₺[/color]\n" + _el_satiri(o) + "\n"
+				bakiye_metni += "[color=#" + hex_renk + "]   " + o["isim"] + ek + " : " + str(o["para"]) + " " + _para_simgesi() + "[/color]\n" + _el_satiri(o) + "\n"
 		else:
 			bakiye_metni += "[color=gray]   " + o["isim"] + " : (İFLAS)[/color]\n\n"
 
@@ -1037,7 +1003,7 @@ func _on_taktiksel_zar_basildi():
 		_ekstra_zar_bekliyor = true
 		if _ekstra_buton_metni == "":
 			_ekstra_buton_metni = taktiksel_zar_butonu.text
-		taktiksel_zar_butonu.text = "SALLA!\n(KART)" if _cift_zar_kartli() else "SALLA!\n(-100 TL)"   # orijinal yazıdan geniş olmamalı, yoksa buton taşar
+		taktiksel_zar_butonu.text = "SALLA!\n(KART)" if _cift_zar_kartli() else "SALLA!\n(-100 " + pb + ")"   # orijinal yazıdan geniş olmamalı, yoksa buton taşar
 		taktiksel_zar_butonu.modulate = Color(1.25, 1.15, 0.6)
 		_titret(40)
 		_bilgi_goster("Ekstra zar seçildi — telefonu salla!", 2.5)
@@ -1119,11 +1085,11 @@ func zar_at_ve_ilerle(ekstra_zar: bool):
 	if o_oyuncu["hapiste_mi"]:
 		if o_oyuncu["hapis_turu"] == 1:
 			if _kontrol_bende() and not o_oyuncu["yapay_zeka"]:
-				hapis_yazisi.text = o_oyuncu["isim"] + ", HAPİSTESİN!\n\n300 TL kefalet ödeyip hemen zarı atabilir veya 1 tur içeride yatabilirsin.\n\nİçerideyken kiranın yarısını alırsın; ihaleye ve takasa katılamazsın."
+				hapis_yazisi.text = o_oyuncu["isim"] + ", HAPİSTESİN!\n\n300 " + pb + " kefalet ödeyip hemen zarı atabilir veya 1 tur içeride yatabilirsin.\n\nİçerideyken kiranın yarısını alırsın; ihaleye ve takasa katılamazsın."
 			else:
-				hapis_yazisi.text = o_oyuncu["isim"] + " HAPİSTE!\n\n300 TL kefalet ödeyip zarı atacak mı, yoksa 1 tur içeride mi yatacak?\n\nİçerideyken kiranın yarısını alır; ihaleye ve takasa katılamaz."
+				hapis_yazisi.text = o_oyuncu["isim"] + " HAPİSTE!\n\n300 " + pb + " kefalet ödeyip zarı atacak mı, yoksa 1 tur içeride mi yatacak?\n\nİçerideyken kiranın yarısını alır; ihaleye ve takasa katılamaz."
 			_yaziyi_sigdir(hapis_yazisi, 21, 236.0, 462.0)
-			kefalet_butonu.text = "300 TL\nKefalet Öde"
+			kefalet_butonu.text = "300 " + pb + "\nKefalet Öde"
 			kefalet_butonu.disabled = not _kontrol_bende()
 			yat_butonu.disabled = not _kontrol_bende()
 			kefalet_butonu.show()
@@ -1234,7 +1200,7 @@ func _kareye_vardi():
 
 					evet_butonu.disabled = not _kontrol_bende()
 					hayir_butonu.disabled = not _kontrol_bende()
-					yukseltme_panelini_goster(durulan_yer.to_upper(), mevcut_seviye, yukseltme_bedeli, sonraki_kira)
+					yukseltme_panelini_goster(_buyuk_ad(durulan_yer), mevcut_seviye, yukseltme_bedeli, sonraki_kira)
 
 					if o_oyuncu["yapay_zeka"] and _yetkili():
 						_bot_yukseltme_karari(yukseltme_bedeli)
@@ -1249,7 +1215,7 @@ func _kareye_vardi():
 				bekleyen_kira["aktif"] = false
 				if _kira_muaf_mi(aktif_oyuncu_indeksi, sahip_indeksi):
 					# Borç senedi: senedi veren oyuncunun şehirlerinde bu tur kira yok
-					bildirim_yazisi.text = "[center]\n[font_size=20][b][color=#7fd4ff]BORÇ SENEDİ![/color][/b][/font_size]\n\n" + oyuncular[sahip_indeksi]["isim"] + " oyuncusuna ait " + durulan_yer.to_upper() + " şehrine bastın.\n\nBorç senedi sayesinde bu turluk kira ödemiyorsun.\n\n[s]" + str(kira_bedeli) + " TL[/s][/center]"
+					bildirim_yazisi.text = _kelime("[center]\n[font_size=20][b][color=#7fd4ff]BORÇ SENEDİ![/color][/b][/font_size]\n\n" + oyuncular[sahip_indeksi]["isim"] + " oyuncusuna ait " + _buyuk_ad(durulan_yer) + " şehrine bastın.\n\nBorç senedi sayesinde bu turluk kira ödemiyorsun.\n\n[s]" + str(kira_bedeli) + " " + pb + "[/s][/center]")
 				else:
 					# Kiranın neden yüksek olduğunu söyle: tekel ve/veya enflasyon
 					var aciklama = "(Tamam'a bastığında bakiyenden düşülecektir)"
@@ -1270,7 +1236,7 @@ func _kareye_vardi():
 						aciklama = kalkan_notu if notlar.is_empty() else aciklama + "\n" + kalkan_notu
 
 					bekleyen_kira = {"aktif": true, "odeyen": aktif_oyuncu_indeksi, "alan": sahip_indeksi, "miktar": kira_bedeli}
-					bildirim_yazisi.text = "[center]" + ust_bosluk + "[font_size=20][b][color=#ffaa00]KİRA ÖDEMESİ![/color][/b][/font_size]\n\n" + oyuncular[sahip_indeksi]["isim"] + " oyuncusuna ait " + durulan_yer.to_upper() + " şehrine bastın.\n" + ust_bosluk + "[b]Ödemen Gereken: " + str(kira_bedeli) + " TL[/b]\n\n" + aciklama + "[/center]"
+					bildirim_yazisi.text = _kelime("[center]" + ust_bosluk + "[font_size=20][b][color=#ffaa00]KİRA ÖDEMESİ![/color][/b][/font_size]\n\n" + oyuncular[sahip_indeksi]["isim"] + " oyuncusuna ait " + _buyuk_ad(durulan_yer) + " şehrine bastın.\n" + ust_bosluk + "[b]Ödemen Gereken: " + str(kira_bedeli) + " " + pb + "[/b]\n\n" + aciklama + "[/center]")
 					if _kontrol_bende():
 						_titret(220)
 				tamam_butonu.disabled = not _kontrol_bende()
@@ -1389,11 +1355,11 @@ func _kart_secenekleri(kart: String) -> Array:
 				continue
 			if (kart == "yer_degistirme" or kart == "hapse_yolla") and oyuncular[i]["hapiste_mi"]:
 				continue
-			liste.append({"deger": str(i), "yazi": oyuncular[i]["isim"] + "\n" + str(oyuncular[i]["para"]) + " ₺", "renk": oyuncular[i]["renk"], "aktif": true})
+			liste.append({"deger": str(i), "yazi": oyuncular[i]["isim"] + "\n" + str(oyuncular[i]["para"]) + " " + _para_simgesi(), "renk": oyuncular[i]["renk"], "aktif": true})
 	elif kart == "ucak_bileti":
 		for s in harita_sirasi:
 			if sehirler.has(s) and not mülkiyet_durumu.has(s):
-				liste.append({"deger": s, "yazi": _gorunen_ad(s) + "\n" + str(sehirler[s]["fiyat"]) + " TL", "renk": sehirler[s]["renk"], "aktif": true})
+				liste.append({"deger": s, "yazi": _gorunen_ad(s) + "\n" + str(sehirler[s]["fiyat"]) + " " + pb, "renk": sehirler[s]["renk"], "aktif": true})
 	elif kart == "komsu_pazarligi":
 		for s in harita_sirasi:
 			if not mülkiyet_durumu.has(s):
@@ -1401,7 +1367,7 @@ func _kart_secenekleri(kart: String) -> Array:
 			var sahip = int(mülkiyet_durumu[s]["sahip"])
 			if sahip == ben or not oyuncular[sahip]["aktif_mi"] or int(mülkiyet_durumu[s]["seviye"]) > 0 or _tekel_mi(sahip, s):
 				continue
-			liste.append({"deger": s, "yazi": _gorunen_ad(s) + "\n" + oyuncular[sahip]["isim"] + " · " + str(sehirler[s]["fiyat"]) + " TL", "renk": oyuncular[sahip]["renk"], "aktif": oyuncular[ben]["para"] >= sehirler[s]["fiyat"]})
+			liste.append({"deger": s, "yazi": _gorunen_ad(s) + "\n" + oyuncular[sahip]["isim"] + " · " + str(sehirler[s]["fiyat"]) + " " + pb, "renk": oyuncular[sahip]["renk"], "aktif": oyuncular[ben]["para"] >= sehirler[s]["fiyat"]})
 		if not liste.is_empty():
 			liste.append({"deger": "-", "yazi": "Vazgeç", "renk": Color(0.45, 0.4, 0.35), "aktif": true})
 	return liste
@@ -1430,24 +1396,24 @@ func _kart_etkisini_uygula(kart: String, deger: String):
 			if t >= 0:
 				var miktar = _para_aktar(t, ben, 100)
 				_hedefi_titret(t)
-				_kart_bilgisi("DOĞUM GÜNÜ: " + oyuncular[t]["isim"] + " → " + o["isim"] + "  " + str(miktar) + " TL hediye")
+				_kart_bilgisi(_kb("dogum_gunu", "DOĞUM GÜNÜ") + ": " + oyuncular[t]["isim"] + " → " + o["isim"] + "  " + str(miktar) + " " + pb + " hediye")
 		"borc_senedi":
 			if t >= 0:
 				var miktar = _para_aktar(t, ben, 150)
 				_muafiyetler.append({"odeyen": t, "alan": ben})
 				_hedefi_titret(t)
-				_kart_bilgisi("BORÇ SENEDİ: " + oyuncular[t]["isim"] + " → " + o["isim"] + "  " + str(miktar) + " TL  ·  " + oyuncular[t]["isim"] + " bir tur kira ödemez")
+				_kart_bilgisi(_kb("borc_senedi", "BORÇ SENEDİ") + ": " + oyuncular[t]["isim"] + " → " + o["isim"] + "  " + str(miktar) + " " + pb + "  ·  " + oyuncular[t]["isim"] + " bir tur kira ödemez")
 		"hayirsever":
 			if t >= 0:
 				_para_aktar(ben, t, 100)
-				var mesaj = "HAYIRSEVER: " + o["isim"] + " → " + oyuncular[t]["isim"] + "  100 TL"
+				var mesaj = _kb("hayirsever", "HAYIRSEVER") + ": " + o["isim"] + " → " + oyuncular[t]["isim"] + "  100 " + pb
 				if _ele_kart_ekle(ben, "kira_kalkani"):
 					mesaj += "  ·  Kira Kalkanı kazandı"
 				_kart_bilgisi(mesaj)
 		"yer_degistirme":
 			if t >= 0:
 				await _yer_degistir(ben, t)
-				_kart_bilgisi("YER DEĞİŞTİRME: " + o["isim"] + " ve " + oyuncular[t]["isim"] + " yer değiştirdi")
+				_kart_bilgisi(_kb("yer_degistirme", "YER DEĞİŞTİRME") + ": " + o["isim"] + " ve " + oyuncular[t]["isim"] + " yer değiştirdi")
 		"komsu_pazarligi":
 			if mülkiyet_durumu.has(deger):
 				var sahip = int(mülkiyet_durumu[deger]["sahip"])
@@ -1460,7 +1426,7 @@ func _kart_etkisini_uygula(kart: String, deger: String):
 					_tum_kiralari_guncelle()
 					_para_sesini_tek_cal()
 					_hedefi_titret(sahip)
-					_kart_bilgisi("KOMŞU PAZARLIĞI: " + _gorunen_ad(deger) + ", " + oyuncular[sahip]["isim"] + " → " + o["isim"] + "  (" + str(f) + " TL)")
+					_kart_bilgisi(_kb("komsu_pazarligi", "KOMŞU PAZARLIĞI") + ": " + _gorunen_ad(deger) + ", " + oyuncular[sahip]["isim"] + " → " + o["isim"] + "  (" + str(f) + " " + pb + ")")
 					_tekel_kontrol(ben, deger)
 		"hapse_yolla":
 			if t >= 0:
@@ -1471,17 +1437,17 @@ func _kart_etkisini_uygula(kart: String, deger: String):
 			for i in range(4):
 				if i != ben and oyuncular[i]["aktif_mi"]:
 					toplam += _para_aktar(i, ben, 50)
-			_kart_bilgisi("DÜĞÜN: " + o["isim"] + " toplam " + str(toplam) + " TL takı topladı")
+			_kart_bilgisi(_kb("dugun", "DÜĞÜN") + ": " + o["isim"] + " toplam " + str(toplam) + " " + pb + " " + _kart_ek("dugun", "takı topladı"))
 		"cay_ocagi":
 			var z = _en_zengin()
 			for i in range(4):
 				if i != z and oyuncular[i]["aktif_mi"]:
 					_para_aktar(z, i, 30)
-			_kart_bilgisi("ÇAY OCAĞI: " + oyuncular[z]["isim"] + " herkese 30 TL çay parası ödedi", oyuncular[z]["renk"])
+			_kart_bilgisi(_kb("cay_ocagi", "ÇAY OCAĞI") + ": " + oyuncular[z]["isim"] + " herkese 30 " + pb + " " + _kart_ek("cay_ocagi", "çay parası ödedi"), oyuncular[z]["renk"])
 		"bayram_harcligi":
 			var f = _en_fakir()
 			_para_aktar(-1, f, 100)
-			_kart_bilgisi("BAYRAM HARÇLIĞI: " + oyuncular[f]["isim"] + " bankadan 100 TL aldı", oyuncular[f]["renk"])
+			_kart_bilgisi(_kb("bayram_harcligi", "BAYRAM HARÇLIĞI") + ": " + oyuncular[f]["isim"] + " bankadan 100 " + pb + " aldı", oyuncular[f]["renk"])
 		"yazi_tura":
 			var r = _sonraki_aktif(ben)
 			if r != ben:
@@ -1489,14 +1455,14 @@ func _kart_etkisini_uygula(kart: String, deger: String):
 				var kazanan = ben if tura else r
 				var kaybeden = r if tura else ben
 				var miktar = _para_aktar(kaybeden, kazanan, 100)
-				_kart_bilgisi(("TURA" if tura else "YAZI") + "!  " + oyuncular[kazanan]["isim"] + " kazandı  (+" + str(miktar) + " TL)", oyuncular[kazanan]["renk"])
+				_kart_bilgisi(("TURA" if tura else "YAZI") + "!  " + oyuncular[kazanan]["isim"] + " kazandı  (+" + str(miktar) + " " + pb + ")", oyuncular[kazanan]["renk"])
 		"dedikodu":
 			pass
 		"torpil", "kira_kalkani", "cift_zar", "ihale_karti":
 			if _ele_kart_ekle(ben, kart):
-				_kart_bilgisi(o["isim"] + " elinde saklıyor: " + str(ELDE_KART_ADLARI[kart]))
+				_kart_bilgisi(o["isim"] + " elinde saklıyor: " + _el_adi(kart))
 			else:
-				_kart_bilgisi("Elin dolu (en fazla " + str(EL_SINIRI) + " kart)! " + str(ELDE_KART_ADLARI[kart]) + " desteye döndü.")
+				_kart_bilgisi("Elin dolu (en fazla " + str(EL_SINIRI) + " kart)! " + _el_adi(kart) + " desteye döndü.")
 		"vergi_affi":
 			_para_aktar(-1, ben, 150)
 		"trafik_cezasi":
@@ -1505,7 +1471,7 @@ func _kart_etkisini_uygula(kart: String, deger: String):
 			var kat = _toplam_kat(ben)
 			if kat > 0:
 				_para_aktar(ben, -1, kat * 25)
-				_kart_bilgisi("EMLAK VERGİSİ: " + str(kat) + " kat × 25 = " + str(kat * 25) + " TL")
+				_kart_bilgisi(_kb("emlak_vergisi", "EMLAK VERGİSİ") + ": " + str(kat) + " kat × 25 = " + str(kat * 25) + " " + pb)
 		"bayram_trafigi":
 			hareket_ediyor = true
 			await _geri_yuru(ben, 3)
@@ -1532,17 +1498,17 @@ func _kart_etkisini_uygula(kart: String, deger: String):
 				var yeni_kat = int(mülkiyet_durumu[hedef]["seviye"])
 				insaa_et_gorsel_ev(harita_sirasi.find(hedef), o["renk"], yeni_kat)
 				_tum_kiralari_guncelle()
-				_kart_bilgisi("KENTSEL DÖNÜŞÜM: " + _gorunen_ad(hedef) + " → " + ("plaza" if yeni_kat == 4 else str(yeni_kat) + ". kat") + " (bedava)")
+				_kart_bilgisi(_kb("kentsel_donusum", "KENTSEL DÖNÜŞÜM") + ": " + _gorunen_ad(hedef) + " → " + ("plaza" if yeni_kat == 4 else str(yeni_kat) + ". kat") + " (bedava)")
 			else:
 				_para_aktar(-1, ben, 100)
-				_kart_bilgisi("KENTSEL DÖNÜŞÜM: devletten 100 TL destek")
+				_kart_bilgisi(_kb("kentsel_donusum", "KENTSEL DÖNÜŞÜM") + ": " + _kart_ek("kentsel_donusum", "devletten") + " 100 " + pb + " destek")
 		"piyango":
 			if ek == 6:
 				_para_aktar(-1, ben, 300)
-				_kart_bilgisi("PİYANGO: zar 6 — KAZANDIN!  +300 TL")
+				_kart_bilgisi(_kb("piyango", "PİYANGO") + ": zar 6 — KAZANDIN!  +300 " + pb)
 			else:
 				_para_aktar(ben, -1, 30)
-				_kart_bilgisi("PİYANGO: zar " + str(ek) + " — olmadı, 30 TL bilet parası")
+				_kart_bilgisi(_kb("piyango", "PİYANGO") + ": zar " + str(ek) + " — olmadı, 30 " + pb + " bilet parası")
 	_kart_turunu_bitir()
 
 func _kart_turunu_bitir():
@@ -1574,6 +1540,17 @@ func _ele_kart_ekle(i: int, kart: String) -> bool:
 	oyuncular[i]["kartlar"].append(kart)
 	arayuzu_guncelle()
 	return true
+
+# Kart adları moda göre değişir (ör. Dünya modunda "Çay Ocağı" yerine "Kahve Molası").
+# kisa: bilgi şeridindeki BÜYÜK harfli ad; el_adi: elde tutulan kartın paneldeki adı; ek: şeritteki ifade
+func _kb(kart: String, varsayilan: String) -> String:
+	return str(KART_BILGILERI.get(kart, {}).get("kisa", varsayilan))
+
+func _kart_ek(kart: String, varsayilan: String) -> String:
+	return str(KART_BILGILERI.get(kart, {}).get("ek", varsayilan))
+
+func _el_adi(kart: String) -> String:
+	return str(KART_BILGILERI.get(kart, {}).get("el_adi", ELDE_KART_ADLARI.get(kart, kart)))
 
 func _kart_bilgisi(metin: String, renk := Color(0, 0, 0, 0)):
 	_bilgi_goster(metin, 3.5, o_oyuncu_rengi() if renk.a == 0.0 else renk)
@@ -1637,7 +1614,7 @@ func _servet_siralamasi() -> String:
 	liste.sort_custom(func(a, b): return _servet(a) > _servet(b))
 	var satirlar = []
 	for n in range(liste.size()):
-		satirlar.append(str(n + 1) + ".  " + _renkli_isim(liste[n]) + "  —  " + str(_servet(liste[n])) + " TL")
+		satirlar.append(str(n + 1) + ".  " + _renkli_isim(liste[n]) + "  —  " + str(_servet(liste[n])) + " " + pb)
 	return "\n".join(PackedStringArray(satirlar))
 
 # Krem kart zemininde okunsun diye oyuncu rengi biraz koyulaştırılır
@@ -1669,7 +1646,7 @@ func _el_satiri(o: Dictionary) -> String:
 	if not kartlar.is_empty():
 		var adlar = []
 		for k in kartlar:
-			adlar.append(str(ELDE_KART_ADLARI.get(k, k)))
+			adlar.append(_el_adi(k))
 		parcalar.append("[color=#ffd34d]Kart: " + " · ".join(PackedStringArray(adlar)) + "[/color]")
 	if parcalar.is_empty():
 		return ""
@@ -1701,10 +1678,10 @@ func _isinla(i: int, hedef: int):
 func _yer_degistir(a: int, b: int):
 	hareket_ediyor = true
 	var pa = oyuncular[a]["piyon"]
-	var pb = oyuncular[b]["piyon"]
+	var piyon_b = oyuncular[b]["piyon"]
 	var tw = create_tween().set_parallel(true)
 	tw.tween_property(pa, "modulate:a", 0.0, 0.25)
-	tw.tween_property(pb, "modulate:a", 0.0, 0.25)
+	tw.tween_property(piyon_b, "modulate:a", 0.0, 0.25)
 	await tw.finished
 	var k = oyuncular[a]["konum"]
 	oyuncular[a]["konum"] = oyuncular[b]["konum"]
@@ -1714,7 +1691,7 @@ func _yer_degistir(a: int, b: int):
 	piyonlarin_konumlarini_duzenle()
 	var tw2 = create_tween().set_parallel(true)
 	tw2.tween_property(pa, "modulate:a", 1.0, 0.3)
-	tw2.tween_property(pb, "modulate:a", 1.0, 0.3)
+	tw2.tween_property(piyon_b, "modulate:a", 1.0, 0.3)
 	await tw2.finished
 
 # Kare kare geri gider (Başlangıç'tan geriye sarar, maaş verilmez)
@@ -1751,7 +1728,7 @@ func _kartla_hapse(i: int):
 	if o["kartlar"].has("torpil"):
 		o["kartlar"].erase("torpil")
 		arayuzu_guncelle()
-		_kart_bilgisi("TORPİL! " + o["isim"] + " son anda hapisten yırttı.", o["renk"])
+		_kart_bilgisi(_kb("torpil", "TORPİL") + "! " + o["isim"] + " son anda hapisten yırttı.", o["renk"])
 		return
 	hareket_ediyor = true
 	await _isinla(i, harita_sirasi.find("Hapishane"))
@@ -1949,7 +1926,7 @@ func _kart_panelini_doldur(kart: String, secenekler: Array):
 	var tur = str(bilgi["tur"])
 	var etiketler = {
 		"oyuncu": ["OYUNCU SEÇ", Color(0.45, 0.24, 0.6)],
-		"sehir": ["ŞEHİR SEÇ", Color(0.45, 0.24, 0.6)],
+		"sehir": [_kelime("ŞEHİR SEÇ"), Color(0.45, 0.24, 0.6)],
 		"herkes": ["HERKESİ ETKİLER", Color(0.07, 0.47, 0.5)],
 		"el": ["ELDE SAKLANIR", Color(0.6, 0.44, 0.06)],
 		"para": ["PARA", Color(0.17, 0.48, 0.2)],
@@ -2022,14 +1999,14 @@ func _kart_ek_bilgisi(kart: String, secenekler: Array) -> String:
 	match kart:
 		"ucak_bileti":
 			if secenekler.is_empty():
-				return "Boş şehir kalmadı: bilet iade edildi, [b]100 TL[/b] alırsın."
+				return _kelime("Boş şehir kalmadı: bilet iade edildi, [b]100 " + pb + "[/b] alırsın.")
 		"komsu_pazarligi":
 			if secenekler.is_empty():
-				return "Satın alınabilecek şehir yok."
+				return _kelime("Satın alınabilecek şehir yok.")
 			for s in secenekler:
 				if str(s["deger"]) != "-" and s["aktif"]:
 					return ""
-			return "Paran hiçbir şehre yetmiyor."
+			return _kelime("Paran hiçbir şehre yetmiyor.")
 		"hayirsever":
 			var notlar = []
 			if o["kartlar"].size() >= EL_SINIRI:
@@ -2040,10 +2017,10 @@ func _kart_ek_bilgisi(kart: String, secenekler: Array) -> String:
 				return "\n".join(PackedStringArray(notlar))
 		"cay_ocagi":
 			var z = _en_zengin()
-			return "En zengin: " + _renkli_isim(z) + "  (" + str(oyuncular[z]["para"]) + " TL)"
+			return "En zengin: " + _renkli_isim(z) + "  (" + str(oyuncular[z]["para"]) + " " + pb + ")"
 		"bayram_harcligi":
 			var f = _en_fakir()
-			return "En fakir: " + _renkli_isim(f) + "  (" + str(oyuncular[f]["para"]) + " TL)"
+			return "En fakir: " + _renkli_isim(f) + "  (" + str(oyuncular[f]["para"]) + " " + pb + ")"
 		"yazi_tura":
 			return "Rakibin: " + _renkli_isim(_sonraki_aktif(ben))
 		"dugun":
@@ -2057,17 +2034,17 @@ func _kart_ek_bilgisi(kart: String, secenekler: Array) -> String:
 			var kat = _toplam_kat(ben)
 			if kat == 0:
 				return "Hiç katın yok: vergi çıkmadı."
-			var metin = "Senin katların: " + str(kat) + "  →  [b]" + str(kat * 25) + " TL[/b]"
+			var metin = "Senin katların: " + str(kat) + "  →  [b]" + str(kat * 25) + " " + pb + "[/b]"
 			if o["para"] < kat * 25:
 				metin += "\n" + uyari
 			return metin
 		"kentsel_donusum":
 			var h = _kentsel_donusum_hedefi(ben)
 			if h == "":
-				return "Kat çıkabileceğin şehir yok: [b]100 TL[/b] destek alırsın."
+				return _kelime("Kat çıkabileceğin şehir yok: [b]100 " + pb + "[/b] destek alırsın.")
 			return "Bedava kat: [b]" + _gorunen_ad(h) + "[/b]"
 		"otoyol":
-			return "Maaş: [b]+" + str(tur_maasi) + " TL[/b]"
+			return "Maaş: [b]+" + str(tur_maasi) + " " + pb + "[/b]"
 		"yanlis_adres":
 			if o["kartlar"].has("torpil"):
 				return "[color=#1e6b2a][b]Torpilin var: hapse girmeyeceksin![/b][/color]"
@@ -2291,7 +2268,7 @@ func _kalkan_kullan():
 	var o = oyuncular[odeyen]
 	o["kartlar"].erase("kira_kalkani")
 	bekleyen_kira["aktif"] = false
-	_bilgi_goster("KİRA KALKANI! " + o["isim"] + ", " + oyuncular[int(bekleyen_kira["alan"])]["isim"] + " oyuncusuna " + str(bekleyen_kira["miktar"]) + " TL kira ödemedi.", 4.0, Color(0.4, 0.9, 0.55))
+	_bilgi_goster("KİRA KALKANI! " + o["isim"] + ", " + oyuncular[int(bekleyen_kira["alan"])]["isim"] + " oyuncusuna " + str(bekleyen_kira["miktar"]) + " " + pb + " kira ödemedi.", 4.0, Color(0.4, 0.9, 0.55))
 	_bot_tepkisi(odeyen, 0, 0.6)
 	arayuzu_guncelle()
 	_tamam()
@@ -2415,7 +2392,7 @@ func _satis_bedeli(sehir_adi: String) -> int:
 func satis_panelini_doldur(satilabilir_liste):
 	mulk_listesi.clear()
 	for m in satilabilir_liste:
-		mulk_listesi.add_item(m["sehir_adi"] + " (Banka: " + str(m["satis_bedeli"]) + " TL)")
+		mulk_listesi.add_item(_gorunen_ad(m["sehir_adi"]) + " (Banka: " + str(m["satis_bedeli"]) + " " + pb + ")")
 		mulk_listesi.set_item_metadata(mulk_listesi.get_item_count() - 1, m["sehir_adi"])
 	# Açılan liste parmakla rahat seçilsin: yazı büyük, satırlar arası geniş.
 	# Şehir sayısı arttıkça aralık daralır, liste ekrana (≈520 px) sığar.
@@ -2477,7 +2454,7 @@ func _ihale_butonlarini_ayarla():
 	var katilabilir = ben >= 0 and ben != ihale_verileri["satici"] and oyuncular[ben]["aktif_mi"] and not oyuncular[ben]["yapay_zeka"] and not ihale_verileri["cekilenler"].has(ben)
 	teklif_butonu.disabled = not katilabilir
 	pas_butonu.disabled = not katilabilir
-	teklif_butonu.text = "Teklif Ver\n" + str(_siradaki_teklif()) + " TL"
+	teklif_butonu.text = "Teklif Ver\n" + str(_siradaki_teklif()) + " " + pb
 	if ben >= 0 and oyuncular[ben]["hapiste_mi"]:
 		teklif_butonu.text = "Hapistesin\nKatılamazsın"
 
@@ -2510,11 +2487,11 @@ func _ihale_kurulumu_yap(sehir_adi, baslangic_fiyati, satici: int = -2):
 
 	if satici == -1:
 		ihale_baslik.text = "BANKA İHALESİ!"
-		ihale_mulk_bilgisi.text = "[center]Kimse almadı:\n[font_size=28][b][color=gold]" + sehir_adi.to_upper() + "[/color][/b][/font_size] (Liste fiyatı: " + str(sehirler[sehir_adi]["fiyat"]) + " TL)[/center]"
+		ihale_mulk_bilgisi.text = "[center]Kimse almadı:\n[font_size=28][b][color=gold]" + _buyuk_ad(sehir_adi) + "[/color][/b][/font_size] (Liste fiyatı: " + str(sehirler[sehir_adi]["fiyat"]) + " " + pb + ")[/center]"
 	else:
 		ihale_baslik.text = "AÇIK ARTIRMA BAŞLADI!"
-		ihale_mulk_bilgisi.text = "[center]Satılan Mülk:\n[font_size=28][b][color=gold]" + sehir_adi.to_upper() + "[/color][/b][/font_size] (Başlangıç: [color=green]" + str(baslangic_fiyati) + " TL[/color])[/center]"
-	ihale_durum_yazisi.text = "[center][font_size=23][b][color=cyan]İlk teklif: " + str(baslangic_fiyati) + " TL[/color][/b][/font_size]\nTeklifler bekleniyor...[/center]"
+		ihale_mulk_bilgisi.text = "[center]Satılan Mülk:\n[font_size=28][b][color=gold]" + _buyuk_ad(sehir_adi) + "[/color][/b][/font_size] (Başlangıç: [color=green]" + str(baslangic_fiyati) + " " + pb + "[/color])[/center]"
+	ihale_durum_yazisi.text = "[center][font_size=23][b][color=cyan]İlk teklif: " + str(baslangic_fiyati) + " " + pb + "[/color][/b][/font_size]\nTeklifler bekleniyor...[/center]"
 
 	ihale_suresi = 8
 	sure_yazisi.text = "Kalan Süre: 8"
@@ -2651,10 +2628,10 @@ func _teklifi_artir(veren_indeks):
 	ihale_verileri["kazanan_indeks"] = veren_indeks
 	ihale_suresi = 8
 	sure_yazisi.text = "Kalan Süre: 8"
-	teklif_butonu.text = "Teklif Ver\n" + str(_siradaki_teklif()) + " TL"
+	teklif_butonu.text = "Teklif Ver\n" + str(_siradaki_teklif()) + " " + pb
 
 	var hex_renk = oyuncular[veren_indeks]["renk"].to_html(false)
-	ihale_durum_yazisi.text = "[center][color=#" + hex_renk + "][font_size=23][b]" + oyuncular[veren_indeks]["isim"] + "[/b][/font_size][/color] teklifi [color=green][font_size=23][b]" + str(ihale_verileri["guncel_teklif"]) + " TL[/b][/font_size][/color]'ye yükseltti!\nBaşka artıran var mı?[/center]"
+	ihale_durum_yazisi.text = "[center][color=#" + hex_renk + "][font_size=23][b]" + oyuncular[veren_indeks]["isim"] + "[/b][/font_size][/color] teklifi [color=green][font_size=23][b]" + str(ihale_verileri["guncel_teklif"]) + " " + pb + "[/b][/font_size][/color]'ye yükseltti!\nBaşka artıran var mı?[/center]"
 	# Teklifi geçilen oyuncunun telefonu kısa titrer
 	if onceki == _yerel() and onceki != veren_indeks and not oyuncular[onceki]["yapay_zeka"]:
 		_titret(80)
@@ -2676,7 +2653,7 @@ func _ihale_sonuclandir():
 		var indirim_notu = ""
 		if satici_no == -1 and alici["kartlar"].has("ihale_karti"):
 			var indirimli = maxi(10, int(round(bedel * 0.8 / 10.0)) * 10)
-			indirim_notu = "\n[color=#ffd34d]İhale Kartı: %20 indirim (" + str(bedel) + " → " + str(indirimli) + " TL)[/color]"
+			indirim_notu = "\n[color=#ffd34d]İhale Kartı: %20 indirim (" + str(bedel) + " → " + str(indirimli) + " " + pb + ")[/color]"
 			bedel = indirimli
 			alici["kartlar"].erase("ihale_karti")
 		alici["para"] -= bedel
@@ -2692,7 +2669,7 @@ func _ihale_sonuclandir():
 			insaa_et_gorsel_ev(konum, alici["renk"], 0)
 
 		var hex_renk = alici["renk"].to_html(false)
-		ihale_durum_yazisi.text = "[center][font_size=21][b][color=gold]İHALE BİTTİ![/color][/b][/font_size]\n\nSATILAN KİŞİ: [color=#" + hex_renk + "]" + alici["isim"] + "[/color]\nÖDENEN TUTAR: [color=green]" + str(bedel) + " TL[/color]" + indirim_notu + "[/center]"
+		ihale_durum_yazisi.text = "[center][font_size=21][b][color=gold]İHALE BİTTİ![/color][/b][/font_size]\n\nSATILAN KİŞİ: [color=#" + hex_renk + "]" + alici["isim"] + "[/color]\nÖDENEN TUTAR: [color=green]" + str(bedel) + " " + pb + "[/color]" + indirim_notu + "[/center]"
 		if k == _yerel() and not alici["yapay_zeka"]:
 			_titret(120)
 		_tekel_kontrol(k, s)
@@ -2706,7 +2683,7 @@ func _ihale_sonuclandir():
 		mülkiyet_durumu.erase(s)
 		ihale_durum_yazisi.text = "[center][b][color=red]İHALE BİTTİ![/color][/b]\n\nKimse teklif vermedi.\nMülk bankaya iade edildi.[/center]"
 	else:
-		ihale_durum_yazisi.text = "[center][b][color=red]İHALE BİTTİ![/color][/b]\n\nKimse teklif vermedi.\nŞehir bankada kaldı.[/center]"
+		ihale_durum_yazisi.text = _kelime("[center][b][color=red]İHALE BİTTİ![/color][/b]\n\nKimse teklif vermedi.\nŞehir bankada kaldı.[/center]")
 
 	_tum_kiralari_guncelle()
 	arayuzu_guncelle()
@@ -2746,7 +2723,26 @@ func _grup_sehirleri(sehir: String) -> Array:
 	return gruplar.get(sehirler[sehir]["renk"].to_html(false), [sehir])
 
 func _gorunen_ad(sehir: String) -> String:
-	return GORUNEN_ADLAR.get(sehir, sehir)
+	return gorunen_adlar.get(sehir, sehir)
+
+# Modun kare kelimesi: Dünya modunda kareler şehir değil ülke. Kodda "şehir" geçen oyuncu
+# yazıları bu fonksiyondan geçer; mod dosyasındaki "kelimeler" eşlemesiyle değiştirilir.
+func _kelime(metin: String) -> String:
+	if aktif_mod == null or aktif_mod.kelimeler.is_empty():
+		return metin
+	var anahtarlar: Array = aktif_mod.kelimeler.keys()
+	anahtarlar.sort_custom(func(a, b): return str(a).length() > str(b).length())
+	for k in anahtarlar:
+		metin = metin.replace(str(k), str(aktif_mod.kelimeler[k]))
+	return metin
+
+# Bakiye panelinde kısa simge: TL için ₺, diğer modlarda para biriminin kendisi ($ gibi)
+func _para_simgesi() -> String:
+	return "₺" if pb == "TL" else pb
+
+# Türkçe büyük harf: "İstanbul" → "İSTANBUL", "Eskişehir" → "ESKİŞEHİR"
+func _buyuk_ad(sehir: String) -> String:
+	return _gorunen_ad(sehir).replace("i", "İ").to_upper()
 
 # Oyuncu bu şehrin grubundaki tüm şehirlere sahip mi?
 func _tekel_mi(sahip: int, sehir: String) -> bool:
@@ -2790,7 +2786,7 @@ func _tum_kiralari_guncelle():
 		var etiket = kira_etiketleri.get_node_or_null(sehir)
 		if etiket == null:
 			continue
-		etiket.text = "Fiyat: " + str(sehirler[sehir]["fiyat"]) + " TL\nKira: " + str(_kira_hesapla(sehir)) + " TL"
+		etiket.text = "Fiyat: " + str(sehirler[sehir]["fiyat"]) + " " + pb + "\nKira: " + str(_kira_hesapla(sehir)) + " " + pb
 		# Tekeldeki şehirlerin kirası altın renkte görünür
 		if mülkiyet_durumu.has(sehir) and _tekel_mi(mülkiyet_durumu[sehir]["sahip"], sehir):
 			etiket.add_theme_color_override("font_color", Color(1, 0.84, 0.2))
@@ -2812,6 +2808,15 @@ func _grup_seritlerini_ciz():
 		serit.position = Vector2(0, -7)
 		serit.size = Vector2(etiket.size.x, 6)
 		etiket.add_child(serit)
+		# Mod isterse fiyat bandı grup renginin koyusuna boyanır: aynı gruptaki kartlar tek renk olur
+		if aktif_mod and str(aktif_mod.arayuz.get("bant_rengi", "")) == "grup":
+			var bant = StyleBoxFlat.new()
+			bant.bg_color = Color(sehirler[sehir]["renk"]).darkened(0.45)
+			bant.corner_radius_bottom_left = 8
+			bant.corner_radius_bottom_right = 8
+			etiket.add_theme_stylebox_override("normal", bant)
+			etiket.add_theme_constant_override("outline_size", 4)
+			etiket.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 
 # ==========================================
 # İNŞAAT (TEKELDEKİ ŞEHİRLERE SIRA SENDEYKEN KAT ÇIKMA)
@@ -2857,7 +2862,7 @@ func _insa(sehir: String):
 	_tum_kiralari_guncelle()
 	arayuzu_guncelle()
 	var yapi = "plaza" if kat == 4 else str(kat) + ". kat"
-	_bilgi_goster(o["isim"] + ": " + _gorunen_ad(sehir) + " → " + yapi + "  (kira " + str(_kira_hesapla(sehir)) + " TL)", 2.5, o["renk"])
+	_bilgi_goster(o["isim"] + ": " + _gorunen_ad(sehir) + " → " + yapi + "  (kira " + str(_kira_hesapla(sehir)) + " " + pb + ")", 2.5, o["renk"])
 	_insa_arayuzunu_yenile()
 
 func _stil_kutusu(renk: Color, kose: int, kenar_rengi := Color(0, 0, 0, 0), kenar := 0) -> StyleBoxFlat:
@@ -2932,7 +2937,7 @@ func _insa_arayuzunu_kur():
 	baslik.add_theme_color_override("font_color", Color(1, 0.75, 0.3))
 	v.add_child(baslik)
 	var aciklama = Label.new()
-	aciklama.text = "Tekelindeki şehirlere kat çıkabilirsin. Katlar dengeli dikilir: gruptaki en az katlı şehirden başlanır."
+	aciklama.text = _kelime("Tekelindeki şehirlere kat çıkabilirsin. Katlar dengeli dikilir: gruptaki en az katlı şehirden başlanır.")
 	aciklama.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	aciklama.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	aciklama.add_theme_font_size_override("font_size", 20)
@@ -2973,7 +2978,7 @@ func _insa_listesini_doldur(secenekler: Array):
 		c.queue_free()
 	if secenekler.is_empty():
 		var bos = Label.new()
-		bos.text = "Şu an kat çıkılabilecek şehir yok."
+		bos.text = _kelime("Şu an kat çıkılabilecek şehir yok.")
 		bos.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bos.add_theme_font_size_override("font_size", 22)
 		_insa_listesi.add_child(bos)
@@ -2984,7 +2989,7 @@ func _insa_listesini_doldur(secenekler: Array):
 		var bedel = _insa_bedeli(sehir)
 		var yapi = "Plaza" if kat == 4 else str(kat) + ". kat"
 		var b = Button.new()
-		b.text = _gorunen_ad(sehir) + "  →  " + yapi + "   ·   " + str(bedel) + " TL   (yeni kira " + str(_kira_hesapla(sehir, kat)) + " TL)"
+		b.text = _gorunen_ad(sehir) + "  →  " + yapi + "   ·   " + str(bedel) + " " + pb + "   (yeni kira " + str(_kira_hesapla(sehir, kat)) + " " + pb + ")"
 		b.custom_minimum_size = Vector2(0, 58)
 		b.add_theme_font_size_override("font_size", 22)
 		b.add_theme_stylebox_override("normal", _stil_kutusu(Color(1, 1, 1, 0.08), 10, sehirler[sehir]["renk"], 2))
@@ -3101,7 +3106,7 @@ func _kefalet():
 		elif _kontrol_bende():
 			_zar_panelini_goster()
 	else:
-		hapis_yazisi.text = "YETERSİZ BAKİYE!\n\n300 TL kefalet ödeyecek paran yok!"
+		hapis_yazisi.text = "YETERSİZ BAKİYE!\n\n300 " + pb + " kefalet ödeyecek paran yok!"
 		_yaziyi_sigdir(hapis_yazisi, 21, 236.0, 462.0)
 		kefalet_butonu.hide()
 
@@ -3121,7 +3126,7 @@ func _yat():
 
 func tapu_kartini_goster(sehir_anahtari: String):
 	var f = sehirler[sehir_anahtari]["fiyat"]
-	sehir_adi_etiketi.text = _gorunen_ad(sehir_anahtari).replace("i", "İ").to_upper()
+	sehir_adi_etiketi.text = _buyuk_ad(sehir_anahtari)
 	renk_bandi.color = sehirler[sehir_anahtari]["renk"]
 
 	# Gruptan kaç şehir bu oyuncuda? (tapu kartındaki boş satıra yazılır)
@@ -3134,7 +3139,7 @@ func tapu_kartini_goster(sehir_anahtari: String):
 	if bende > 0:
 		grup_satiri = "Grup: %d/%d sende" % [bende, grup.size()]
 	var c = _kira_carpani()
-	detay_yazisi.text = "Satın Alma Bedeli: %d TL\n%s\nBaşlangıç Kirası: %d TL\n1. Seviye Kira: %d TL\n2. Seviye Kira: %d TL\n3. Seviye Kira: %d TL\n4. Seviye Kira: %d TL" % [f, grup_satiri, int(round(sehirler[sehir_anahtari]["baslangic_kirasi"] * c)), int(round(int(f * 0.50) * c)), int(round(int(f * 1.00) * c)), int(round(int(f * 1.50) * c)), int(round(int(f * 2.00) * c))]
+	detay_yazisi.text = ("Satın Alma Bedeli: %d TL\n%s\nBaşlangıç Kirası: %d TL\n1. Seviye Kira: %d TL\n2. Seviye Kira: %d TL\n3. Seviye Kira: %d TL\n4. Seviye Kira: %d TL".replace("TL", pb)) % [f, grup_satiri, int(round(sehirler[sehir_anahtari]["baslangic_kirasi"] * c)), int(round(int(f * 0.50) * c)), int(round(int(f * 1.00) * c)), int(round(int(f * 1.50) * c)), int(round(int(f * 2.00) * c))]
 
 	_tapu_tablosunu_doldur(sehir_anahtari, grup_satiri, c)
 	karar_timer.start(15)
@@ -3339,7 +3344,7 @@ func yukseltme_panelini_goster(sehir_adi: String, seviye: int, bedel: int, yeni_
 	panel.visible = true
 	panel.scale = Vector2(0, 0) 
 	
-	yazi.text = "\n[center][font_size=23][b][color=cyan]MÜLK YÜKSELTME[/color][/b][/font_size]\n\n[color=gold]" + sehir_adi + " (Seviye " + str(seviye) + ")[/color]\nBu mülkü yükseltmek ister misin?\n\nİnşaat Bedeli: [color=red]" + str(bedel) + " TL[/color]\nYeni Kira Getirisi: [color=green]" + str(yeni_kira) + " TL[/color][/center]"
+	yazi.text = "\n[center][font_size=23][b][color=cyan]MÜLK YÜKSELTME[/color][/b][/font_size]\n\n[color=gold]" + sehir_adi + " (Seviye " + str(seviye) + ")[/color]\nBu mülkü yükseltmek ister misin?\n\nİnşaat Bedeli: [color=red]" + str(bedel) + " " + pb + "[/color]\nYeni Kira Getirisi: [color=green]" + str(yeni_kira) + " " + pb + "[/color][/center]"
 	
 	var tween = create_tween()
 	tween.set_trans(Tween.TRANS_BACK)
@@ -3357,9 +3362,9 @@ func bakiye_degisim_animasyonu_oynat(oyuncu_indeksi: int, miktar: int):
 	ucan_yazi.add_theme_color_override("font_color", oyuncu_rengi)
 	
 	if miktar > 0:
-		ucan_yazi.text = "+" + str(miktar) + " TL"
+		ucan_yazi.text = "+" + str(miktar) + " " + pb
 	else:
-		ucan_yazi.text = str(miktar) + " TL" 
+		ucan_yazi.text = str(miktar) + " " + pb 
 		
 	$Arayuz.add_child(ucan_yazi)
 	
@@ -3752,7 +3757,7 @@ func _ucan_para(kimden: int, kime: int, miktar: int):
 		para.size = Vector2(28, 28)
 		para.add_theme_stylebox_override("panel", _stil_kutusu(Color(1, 0.82, 0.2), 14, Color(0.72, 0.5, 0.05), 3))
 		var yazi = Label.new()
-		yazi.text = "TL"
+		yazi.text = pb
 		yazi.size = Vector2(28, 28)
 		yazi.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		yazi.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -3837,8 +3842,8 @@ func _ekrani_sars(guc := 20.0, sure := 0.55):
 # ==========================================
 func _odul_metni() -> String:
 	var oduller = [
-		["Ev Ağası", "kira_aldi", " TL kira topladı"],
-		["Kira Mağduru", "kira_odedi", " TL kira ödedi"],
+		["Ev Ağası", "kira_aldi", " " + pb + " kira topladı"],
+		["Kira Mağduru", "kira_odedi", " " + pb + " kira ödedi"],
 		["Müteahhit", "insa", " kat dikti"],
 		["Hapis Kuşu", "hapis", " kez hapse girdi"],
 		["Son Anda Kurtulan", "kurtulus", " kez borçtan döndü"],
@@ -3881,11 +3886,11 @@ func _tapu_tablosunu_doldur(sehir: String, grup_satiri: String, c: float):
 		["3 kat", int(round(int(f * 1.50) * c))],
 		["Plaza", int(round(int(f * 2.00) * c))],
 	]
-	var t = "[center][font_size=17][color=#7a6a58]SATIN ALMA BEDELİ[/color][/font_size]\n[font_size=38][b]" + str(f) + " TL[/b][/font_size]\n[font_size=17][color=#7a6a58]" + grup_satiri + "[/color][/font_size][/center]\n"
+	var t = "[center][font_size=17][color=#7a6a58]SATIN ALMA BEDELİ[/color][/font_size]\n[font_size=38][b]" + str(f) + " " + pb + "[/b][/font_size]\n[font_size=17][color=#7a6a58]" + grup_satiri + "[/color][/font_size][/center]\n"
 	# Tablo içeriği kadar geniş ve kartın tam ortasında
 	t += "[center][table=2]"
 	for s in satirlar:
-		t += "[cell][left]" + s[0] + "[/left][/cell][cell][right][b]" + str(s[1]) + " TL[/b][/right][/cell]"
+		t += "[cell][left]" + s[0] + "[/left][/cell][cell][right][b]" + str(s[1]) + " " + pb + "[/b][/right][/cell]"
 	t += "[/table][/center]"
 	_tapu_tablo.text = t
 
@@ -3951,7 +3956,7 @@ func _takas_metni(sehirler_: Array, para: int) -> String:
 		var ek = "" if sv == 0 else (" (plaza)" if sv == 4 else " (" + str(sv) + " kat)")
 		parcalar.append(_gorunen_ad(str(s)) + ek)
 	if para > 0:
-		parcalar.append(str(para) + " TL")
+		parcalar.append(str(para) + " " + pb)
 	return "hiçbir şey" if parcalar.is_empty() else ", ".join(PackedStringArray(parcalar))
 
 # --- Teklif geldi (tüm cihazlarda) ---
@@ -4380,15 +4385,15 @@ func _takas_panelini_yenile():
 	if _takas_hedef >= 0:
 		_takas_secim["al_para"] = mini(int(_takas_secim["al_para"]), maxi(0, int(oyuncular[_takas_hedef]["para"])))
 		_takas_al_baslik.text = oyuncular[_takas_hedef]["isim"].to_upper() + " VERİYOR"
-	_takas_ver_para.text = str(_takas_secim["ver_para"]) + " TL"
-	_takas_al_para.text = str(_takas_secim["al_para"]) + " TL"
+	_takas_ver_para.text = str(_takas_secim["ver_para"]) + " " + pb
+	_takas_al_para.text = str(_takas_secim["al_para"]) + " " + pb
 	var a = _takas_secimi_dizi()
 	var gecerli = _takas_hedef >= 0 and _takas_teklifi_gecerli(a)
 	_takas_gonder_butonu.disabled = not gecerli
 	if _takas_hedef < 0:
 		_takas_ozet.text = "Takas yapabileceğin oyuncu yok."
 	elif _takas_secim["ver"].is_empty() and _takas_secim["al"].is_empty():
-		_takas_ozet.text = "En az bir şehir seç. Şehirler katlarıyla birlikte el değiştirir."
+		_takas_ozet.text = _kelime("En az bir şehir seç. Şehirler katlarıyla birlikte el değiştirir.")
 	else:
 		_takas_ozet.text = "Sen: " + _takas_metni(_takas_secim["ver"], int(_takas_secim["ver_para"])) + "   ⇄   " + oyuncular[_takas_hedef]["isim"] + ": " + _takas_metni(_takas_secim["al"], int(_takas_secim["al_para"]))
 	_takas_parilti_guncelle(_takas_secim["ver"] + _takas_secim["al"])
@@ -4401,7 +4406,7 @@ func _takas_sehir_listesi(liste: VBoxContainer, sahip: int, taraf: String):
 	var sehirleri = _sehirleri(sahip)
 	if sehirleri.is_empty():
 		var bos = Label.new()
-		bos.text = "Şehri yok"
+		bos.text = _kelime("Şehri yok")
 		bos.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bos.add_theme_font_size_override("font_size", 19)
 		bos.add_theme_color_override("font_color", Color(0.6, 0.62, 0.66))
@@ -4413,7 +4418,7 @@ func _takas_sehir_listesi(liste: VBoxContainer, sahip: int, taraf: String):
 		var b = Button.new()
 		b.toggle_mode = true
 		b.button_pressed = _takas_secim[taraf].has(s)
-		b.text = _gorunen_ad(s) + ek + "   (" + str(_mulk_degeri(s)) + " TL)"
+		b.text = _gorunen_ad(s) + ek + "   (" + str(_mulk_degeri(s)) + " " + pb + ")"
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(0, 46)
 		b.focus_mode = Control.FOCUS_NONE
@@ -4483,3 +4488,139 @@ func _takas_one_al(panel: Control):
 		_tepki_paneli.hide()
 	$Arayuz.move_child(panel, -1)
 	_ayarlari_en_uste_al()
+
+
+# ==========================================
+# MOD YÜKLEME
+# ------------------------------------------
+# Tahta verisi (kareler, fiyatlar, gruplar, şans kartları, para birimi) koda gömülü değil;
+# res://modlar/<id>/mod.json dosyasından okunur. Mod yüklenemezse Türkiye açılır.
+# ==========================================
+func _modu_yukle(mod_id: String):
+	var mod = ModTanimi.yukle(mod_id)
+	if mod.hata != "":
+		push_error("Mod yüklenemedi (" + mod_id + "): " + mod.hata)
+		mod = ModTanimi.yukle(ModTanimi.VARSAYILAN)
+		if mod.hata != "":
+			push_error("Varsayılan mod da yüklenemedi: " + mod.hata)
+			return
+	aktif_mod = mod
+	pb = mod.para_birimi
+	if mod.deste_konumu.x >= 0:
+		DESTE_KONUMU = mod.deste_konumu
+	# Oyuncu paneli: haritayı daha az kapatsın diye saydamlığı moddan ayarlanabilir
+	if mod.arayuz.has("panel_saydamlik"):
+		var ps = StyleBoxFlat.new()
+		ps.bg_color = Color(0.04, 0.05, 0.08, clampf(float(mod.arayuz["panel_saydamlik"]), 0.0, 1.0))
+		ps.set_corner_radius_all(10)
+		$Arayuz/OyuncuPaneli.add_theme_stylebox_override("panel", ps)
+		bakiye_etiketi.add_theme_constant_override("outline_size", 5)
+		bakiye_etiketi.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	tur_maasi = mod.tur_maasi
+	KART_BILGILERI = mod.kartlar
+	harita_sirasi.clear()
+	sehirler.clear()
+	gorunen_adlar.clear()
+	for k in mod.kareler:
+		harita_sirasi.append(k["id"])
+		gorunen_adlar[k["id"]] = k["ad"]
+		if k["tur"] == "sehir":
+			sehirler[k["id"]] = {"fiyat": k["fiyat"], "baslangic_kirasi": k["kira"], "renk": k["renk"]}
+	toplam_kare_sayisi = harita_sirasi.size()
+	_deste_kalan = KART_BILGILERI.size()
+	# Tahta görseli
+	if mod.harita_gorseli != "" and ResourceLoader.exists(mod.harita_gorseli):
+		var tahta = get_node_or_null("Sprite2D")
+		if tahta:
+			tahta.texture = load(mod.harita_gorseli)
+	# Kira etiketlerini bu modun şehir kimlikleriyle yeniden adlandır (konumlar aynı kalır).
+	# İki aşamalı: önce geçici adlar, sonra asıl adlar (aynı ad çakışmasın).
+	if kira_etiketleri:
+		var etiketler := {}
+		for i in range(SAHNE_ETIKET_ADLARI.size()):
+			var e = kira_etiketleri.get_node_or_null(SAHNE_ETIKET_ADLARI[i])
+			if e and not etiketler.values().has(e):
+				etiketler[i] = e
+		for i in etiketler:
+			etiketler[i].name = "_gecici_" + str(i)
+		for i in etiketler:
+			etiketler[i].name = harita_sirasi[i]
+	if mod.kart_cizimi == "kod":
+		_kart_yuzlerini_ciz.call_deferred(mod)
+
+
+# Tahta görseli bu modun şehirlerini göstermiyorsa (henüz çizilmemiş tahta), her şehir kartının
+# resimli üst kısmı kodla çizilen bir kart yüzüyle örtülür: ad, alt yazı (ülke) ve büyük kısaltma.
+# Fiyat/kira etiketi ve grup şeridi aynen görünür kalır.
+func _kart_yuzlerini_ciz(mod):
+	if kira_etiketleri == null:
+		return
+	for k in mod.kareler:
+		if k["tur"] != "sehir":
+			continue
+		var etiket = kira_etiketleri.get_node_or_null(str(k["id"]))
+		if etiket == null or etiket.has_node("KartYuzu"):
+			continue
+		var yuz = PanelContainer.new()
+		yuz.name = "KartYuzu"
+		yuz.show_behind_parent = true          # fiyat/kira yazısı ve grup şeridi önde kalsın
+		yuz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		yuz.position = Vector2(-8, -131)
+		yuz.size = Vector2(etiket.size.x + 16, 131)
+		var st = StyleBoxFlat.new()
+		st.bg_color = Color(0.95, 0.92, 0.85)
+		st.set_corner_radius_all(10)
+		st.corner_radius_bottom_left = 0
+		st.corner_radius_bottom_right = 0
+		st.content_margin_top = 8
+		st.content_margin_bottom = 10
+		yuz.add_theme_stylebox_override("panel", st)
+		var v = VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		yuz.add_child(v)
+		var ad = Label.new()
+		ad.text = str(k["ad"])
+		ad.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ad.add_theme_font_size_override("font_size", 26 if str(k["ad"]).length() <= 9 else 21)
+		ad.add_theme_color_override("font_color", Color(0.18, 0.14, 0.1))
+		v.add_child(ad)
+		var alt = Label.new()
+		alt.text = str(k.get("alt", ""))
+		alt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		alt.add_theme_font_size_override("font_size", 15)
+		alt.add_theme_color_override("font_color", Color(0.42, 0.36, 0.3))
+		v.add_child(alt)
+		var resim_yolu := str(k.get("gorsel", ""))
+		if resim_yolu != "" and ResourceLoader.exists(resim_yolu):
+			# Kartın resmi (ünlü yapı): kalan alanı doldurur, oranı korunur
+			var resim = TextureRect.new()
+			resim.texture = load(resim_yolu)
+			resim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			resim.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			resim.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			resim.custom_minimum_size = Vector2(0, 40)
+			resim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(resim)
+			alt.visible = false          # resim varsa alt yazıya yer yok; resmin kendisi anlatıyor
+			etiket.add_child(yuz)
+			continue
+		var rozet = PanelContainer.new()
+		rozet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		rozet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		rozet.custom_minimum_size = Vector2(minf(etiket.size.x - 30, 130), 0)
+		var rs = StyleBoxFlat.new()
+		rs.bg_color = k["renk"].darkened(0.15)
+		rs.set_corner_radius_all(8)
+		rozet.add_theme_stylebox_override("panel", rs)
+		var kod = Label.new()
+		kod.text = str(k.get("kod", ""))
+		kod.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		kod.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		kod.add_theme_font_size_override("font_size", 34)
+		kod.add_theme_color_override("font_color", Color.WHITE)
+		kod.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.35))
+		kod.add_theme_constant_override("outline_size", 4)
+		rozet.add_child(kod)
+		v.add_child(rozet)
+		etiket.add_child(yuz)
