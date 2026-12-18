@@ -34,11 +34,15 @@ var ad := ""
 var aciklama := ""
 var para_birimi := "TL"
 var tur_maasi := 200
+var baslangic_ek := 0          # başlangıç parasına eklenen tutar (oyuncu sayısına göre olan tabanın üstüne)
 var harita_gorseli := ""
 var kart_cizimi := ""          # "kod": şehir kartlarının yüzü tahta görselinin üstüne kodla çizilir
 var kareler: Array = []        # [{id, tur, ad, fiyat, kira, renk}] tahtadaki sırayla
 var deste_konumu := Vector2(-1, -1)  # şans destesinin tahtadaki yeri (sol üst); -1: varsayılan
 var arayuz: Dictionary = {}    # görünüm ayarları: "bant_rengi": "grup", "panel_saydamlik": 0..1
+var mekanikler: Dictionary = {}  # moda özel kurallar; ör. "halk": memnuniyet barı, ayaklanma, halk anlaşması (Dünya)
+var resim_alanlari: Dictionary = {}  # kare id -> [x0, y0, x1, y1]: kartın resim alanı (tahta görselinin pikseli)
+var komsular: Dictionary = {}   # kare id -> komşu kare id'leri (ayaklanmanın yayılması için; iki yönlü tamamlanır)
 var kelimeler: Dictionary = {}  # oyuncu yazılarında "şehir" yerine geçecek kelimeler (ör. "şehrine": "ülkesine")
 var kartlar: Dictionary = {}   # kart_id -> {baslik, tur, metin}; anahtarlar desteyi oluşturur
 var ozet := ""                 # dosya içeriğinin sha256'sı (ağda "herkeste aynı mod mu?" kontrolü)
@@ -88,11 +92,24 @@ static func yukle(mod_id: String) -> RefCounted:
 	m.aciklama = str(veri.get("aciklama", ""))
 	m.para_birimi = str(veri.get("para_birimi", "TL"))
 	m.tur_maasi = int(veri.get("tur_maasi", 200))
+	m.baslangic_ek = int(veri.get("baslangic_ek", 0))
 	m.harita_gorseli = str(veri.get("harita_gorseli", ""))
 	m.kart_cizimi = str(veri.get("kart_cizimi", ""))
 	m.kartlar = veri.get("kartlar", {})
 	m.kelimeler = veri.get("kelimeler", {})
 	m.arayuz = veri.get("arayuz", {})
+	m.mekanikler = veri.get("mekanikler", {})
+	m.resim_alanlari = veri.get("resim_alanlari", {})
+	# Komşuluk iki yönlü olsun: dosyada A→B yazılıysa B→A da eklenir
+	var ks = veri.get("komsular", {})
+	if ks is Dictionary:
+		for a in ks.keys():
+			for b in ks[a]:
+				for cift in [[str(a), str(b)], [str(b), str(a)]]:
+					if not m.komsular.has(cift[0]):
+						m.komsular[cift[0]] = []
+					if not m.komsular[cift[0]].has(cift[1]):
+						m.komsular[cift[0]].append(cift[1])
 	var dk = veri.get("deste_konumu", [])
 	if dk is Array and dk.size() == 2:
 		m.deste_konumu = Vector2(float(dk[0]), float(dk[1]))
@@ -126,4 +143,8 @@ func _dogrula() -> String:
 			goruldu[k["id"]] = true
 	if kartlar.is_empty():
 		return "Şans destesi boş"
+	for a in komsular.keys():
+		for b in [a] + komsular[a]:
+			if not goruldu.has(b):
+				return "Komşu listesinde bilinmeyen kare: '%s'" % b
 	return ""

@@ -37,8 +37,19 @@ Ana menüdeki **ÇEVRİMİÇİ OYNA (AYNI Wİ-Fİ)** butonuyla 2-4 kişi kendi t
 - Oda sahibi oyundan çıkarsa oyun herkes için biter.
 - Kullanılan portlar: 7777 (oyun, ENet/UDP) ve 7778 (oda bulma yayını, UDP). Bilgisayarda oda kurarken Windows Güvenlik Duvarı izin isterse "Özel ağlar" için izin verin.
 
-## 🎲 Kurallar (v2.5)
-- **Başlangıç parası:** Herkes 1.500 TL ile başlar; 2 kişilik oyunda 2.000 TL.
+## 🎲 Kurallar (v3.1)
+
+### Dünya modunda neler değişti?
+
+Lobide **TAHTA** düğmesinden **Dünya** seçin. Sıra sizdeyken zar atmadan önce **HALK** panelinden ülkelerin memnuniyetini kontrol edebilir ve yatırım yapabilirsiniz.
+
+- **Halkın memnuniyeti** 25’in altına düştüğünde kira %25 azalır. Memnuniyet sıfıra inerse ülke özerkliğini ilan eder. Ayaklanma komşu ülkeleri de etkiler.
+- **Özerk ülkeleri** siyah zemin üzerindeki kırmızı yumruktan tanıyabilirsiniz. Ülkeye geldiğinizde iki kat bedelle zorla alabilir, normal bedelle halkla anlaşabilir veya pas geçebilirsiniz.
+- **Halkla anlaşınca** kiranın %40’ı halka gider. Anlaşmayı bozarsanız HAİN damgası alır ve o oyun boyunca yeni halk anlaşması yapamazsınız.
+
+### Genel kurallar
+
+- **Başlangıç parası:** 4 kişilik oyunda 1.500 TL, 3 kişide 1.800 TL, 2 kişide 2.000 TL. Dünya modunda herkese +200 $ (halka yatırım masrafı için).
 - **Hapis:** 300 TL kefaletle hemen çıkabilir ya da bir tur içeride bekleyebilirsin. İçerideyken şehirlerinden kiranın yarısını alırsın; ihaleye ve takasa katılamazsın.
 - **Takas:** Sıra sendeyken, zar atmadan önce **TAKAS** butonuyla başka bir oyuncuya şehir + para karşılığında şehir + para teklif edebilirsin (turda en fazla 3 teklif). Şehir listeleri parmakla kaydırılır. Katlı şehirler katlarıyla birlikte el değiştirir; karşı taraf 20 saniye içinde kabul ya da ret eder.
 - **Banka ihalesi:** Durduğun şehri almazsan (ya da 15 saniye içinde karar vermezsen) şehir anında açık artırmaya çıkar. Sen dahil herkes teklif verebilir; ihale liste fiyatının %70'inden başlar. Teklif verebilecek kimse kalmazsa ihale beklemeden kapanır.
