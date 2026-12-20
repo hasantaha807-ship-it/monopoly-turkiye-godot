@@ -37,7 +37,15 @@ Ana menüdeki **ÇEVRİMİÇİ OYNA (AYNI Wİ-Fİ)** butonuyla 2-4 kişi kendi t
 - Oda sahibi oyundan çıkarsa oyun herkes için biter.
 - Kullanılan portlar: 7777 (oyun, ENet/UDP) ve 7778 (oda bulma yayını, UDP). Bilgisayarda oda kurarken Windows Güvenlik Duvarı izin isterse "Özel ağlar" için izin verin.
 
-## 🎲 Kurallar (v3.1)
+## 🎲 Kurallar (v3.2)
+
+### Dünya Konseyi
+
+Dünya tahtasında her 5 tam turda bir uygun gündemler arasından rastgele seçim yapılır. Aktif oyuncular aynı anda oy kullanır. Oyun yalnızca toplamları gösterir. 15 saniye içinde verilmeyen oylar sayılmaz. Eşitlikte hiçbir işlem yapılmaz. Uygun gündemler tükenmeden tekrar yapılmaz. Tek seçenek son gündemse oylama atlanır.
+
+En zengin ve en fakir oyuncu nakit bakiyesine göre belirlenir. Hedef belirsizse ilgili gündem seçilmez. Kamulaştırma için liderin en az 500 $ nakdi ve en az iki ülkesi olmalı. Sadece binasız, halkla anlaşmasız, en fazla 250 $ değerindeki en ucuz uygun ülke bankaya dönebilir.
+
+Yerel ağda tüm oyuncular v3.2 kullanmalı (ağ sürümü 10).
 
 ### Dünya modunda neler değişti?
 

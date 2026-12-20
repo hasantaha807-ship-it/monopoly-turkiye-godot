@@ -255,7 +255,7 @@ var _bilgi_kutusu: Control = null
 var _bilgi_stili: StyleBoxFlat = null
 var _bilgi_sayaci := 0.0
 
-const SADECE_SUNUCU := ["hareket", "sans_karti", "ihale_sure", "ihale_bitti", "ihale_kapat", "sonraki_tur", "durum", "baslat", "dustu", "bilgi"]
+const SADECE_SUNUCU := ["konsey", "sonuc", "devam_k", "hareket", "sans_karti", "ihale_sure", "ihale_bitti", "ihale_kapat", "sonraki_tur", "durum", "baslat", "dustu", "bilgi"]
 
 func _yetkili() -> bool:
 	return not online or multiplayer.is_server()
@@ -273,7 +273,7 @@ func _kontrol_bende() -> bool:
 	return aktif_oyuncu_indeksi == Ag.yerel_indeks
 
 func _panel_acik_mi() -> bool:
-	return tapu_karti.visible or bildirim_paneli.visible or oyun_bitti_paneli.visible or yukseltme_paneli.visible or sans_karti_paneli.visible or hapishane_paneli.visible or satis_paneli.visible or ihale_paneli.visible or _ozerk_bekleyen != ""
+	return konsey != null or tapu_karti.visible or bildirim_paneli.visible or oyun_bitti_paneli.visible or yukseltme_paneli.visible or sans_karti_paneli.visible or hapishane_paneli.visible or satis_paneli.visible or ihale_paneli.visible or _ozerk_bekleyen != ""
 
 # Botlar, zamanlayıcılar ve sunucu mantığı için
 func _komut(ad: String, args: Array = []):
@@ -306,6 +306,9 @@ func _komut_istegi_isle(peer_id: int, ad: String, args: Array):
 	var indeks = Ag.peer_indeksi(peer_id)
 	if indeks == -1:
 		return
+	if ad == "oy":
+		_oy_al(indeks, args)
+		return
 	_komutu_gonder(ad, args, indeks)
 
 # Komutlar sırayla işlenir; zar hareketi bitmeden sonraki komut başlamaz
@@ -328,6 +331,11 @@ func _komutu_isle(ad: String, a: Array):
 	if _senkron_bekleniyor and ad != "durum":
 		return
 	match ad:
+		"konsey": _oturum_ac(a[0], a[1])
+		"sonuc": _sonucu_goster(a[0], a[1])
+		"devam_k":
+			_konseyi_kapat()
+			siradaki_turu_baslat()
 		"baslat": siradaki_turu_baslat()
 		"durum": _durumu_uygula(a[0])
 		"zar": _zar_komutu(bool(a[0]))
@@ -363,6 +371,10 @@ func _komutu_isle(ad: String, a: Array):
 
 # Sunucu, her komutu göndermeden önce oyun durumuna uygun mu diye kontrol eder
 func _komut_gecerli(ad: String, a: Array, g: int) -> bool:
+	if ad in ["konsey", "sonuc", "devam_k"]:
+		return g < 0
+	if konsey != null and g >= 0:
+		return false
 	if ad == "tepki":
 		return _tepki_gecerli(a, g)
 	if g >= 0:
@@ -444,7 +456,7 @@ func _durum_al() -> Dictionary:
 	var liste = []
 	for o in oyuncular:
 		liste.append({"para": o["para"], "konum": o["konum"], "hapiste_mi": o["hapiste_mi"], "hapis_turu": o["hapis_turu"], "aktif_mi": o["aktif_mi"], "yapay_zeka": o["yapay_zeka"], "kartlar": o["kartlar"].duplicate(), "ist": o["ist"].duplicate(), "hain": o.get("hain", false)})
-	return {"aktif": aktif_oyuncu_indeksi, "oyuncular": liste, "mulk": mülkiyet_durumu.duplicate(true), "tur_basi": _tur_basi, "tur": tur_sayaci, "enf": enf_kademe, "deste": _deste_kalan, "muaf": _muafiyetler.duplicate(true), "ozerk": _ozerk.duplicate(true), "ruzgar": _ruzgar.duplicate(), "son_ayak": _son_ayaklanma_turu}
+	return {"oturum": [konu, kalan_oy] if konsey != null and not sonuc_var else [], "aktif": aktif_oyuncu_indeksi, "oyuncular": liste, "mulk": mülkiyet_durumu.duplicate(true), "tur_basi": _tur_basi, "tur": tur_sayaci, "enf": enf_kademe, "deste": _deste_kalan, "muaf": _muafiyetler.duplicate(true), "ozerk": _ozerk.duplicate(true), "ruzgar": _ruzgar.duplicate(), "son_ayak": _son_ayaklanma_turu}
 
 func _durum_yayinla():
 	if online and multiplayer.is_server():
@@ -487,6 +499,8 @@ func _durumu_uygula(d: Dictionary):
 	_tur_basi = bool(d["tur_basi"])
 	tur_sayaci = int(d.get("tur", tur_sayaci))
 	enf_kademe = int(d.get("enf", enf_kademe))
+	if ilk and not d["oturum"].is_empty():
+		_oturum_ac(d["oturum"][0], d["oturum"][1])
 	_deste_kalan = int(d.get("deste", _deste_kalan))
 	_muafiyetler = d.get("muaf", []).duplicate(true)
 	_desteyi_ciz()
@@ -960,6 +974,16 @@ func sirayi_sonraki_oyuncuya_gecir():
 	# Sıra başa döndüyse bir tur tamamlandı
 	if aktif_oyuncu_indeksi <= onceki:
 		_tur_tamamlandi()
+		if _halk_acik() and tur_sayaci % 5 == 0:
+			zar_paneli.hide()
+			if _yetkili():
+				_durum_yayinla()
+				var yeni = _gundem_sec()
+				if yeni == -1:
+					_komut("devam_k")
+				else:
+					_komut("konsey", [yeni, 15.0])
+			return
 
 	arayuzu_guncelle()
 	zar_paneli.hide()
@@ -3459,6 +3483,8 @@ func bakiye_degisim_animasyonu_oynat(oyuncu_indeksi: int, miktar: int):
 # YENİ EKLENEN DURAKLATMA (PAUSE) MENÜSÜ SİSTEMİ
 # ==========================================
 func _input(event):
+	if konsey != null:
+		return
 	if event.is_action_pressed("ui_cancel"): 
 		oyunu_duraklat_veya_devam_et()
 	_takas_kaydirma_girdisi(event)
@@ -3590,6 +3616,9 @@ func _on_efekt_degisti(deger: float):
 	AudioServer.set_bus_volume_db(efekt_bus, deger)
 
 func _process(delta):
+	if konsey != null:
+		_oy_say(delta)
+		return
 	_halk_yanip_sonme(delta)
 	# Takas/ihale panelleri açıkken ilgili şehirler yanıp söner; kapanınca söner
 	if not _takas_parilti.is_empty():
@@ -5418,3 +5447,237 @@ func _ozerk_armalarini_guncelle():
 		create_tween().tween_property(zemin, "modulate:a", 1.0, 0.5)
 		tahta.add_child(zemin)
 		_armalar[s] = zemin
+
+# Dünya Konseyi: yalnızca sunucu oyları tutar, toplamları yayınlar.
+const GUNDEM = [
+	["Kalkınma fonu", "Fon nasıl dağıtılsın?", "Hedefli yardım", "En az nakdi olana 120 $", "Ortak pay", "Herkese 30 $"],
+	["Turizm sezonu", "Turizm geliri nereye aktarılsın?", "Yerel bütçe", "Ülke başına 10 $", "Halk festivali", "Her ülkede +10 refah"],
+	["Sosyal reform", "Öncelik hangi ülkelerde olsun?", "Acil destek", "40 altı refaha +25", "Genel destek", "Her ülkede +8 refah"],
+	["Servet vergisi", "En yüksek bakiyeye vergi gelsin mi?", "Vergi getir", "En zengin 150 $ öder", "Muaf tut", "Vergi alınmaz"],
+	["Genel af", "Hapis cezaları kaldırılsın mı?", "Af çıkar", "Herkes serbest kalır", "Af çıkarma", "Cezalar devam eder"],
+	["Halk devrimi", "Refah desteği nasıl dağıtılsın?", "Öncelikli yardım", "En mutsuz ülkeye +35", "Ortak destek", "Her ülkeye +5 refah"],
+	["IMF desteği", "En düşük bakiyeye kim destek olsun?", "IMF fonu", "En fakire 200 $", "Dayanışma", "Zenginden fakire 100 $"],
+	["Kemer sıkma", "Kriz bedelini kim üstlensin?", "Ortak kesinti", "Herkes 50 $ öder", "Bütçe kesintisi", "Her ülkede −10 refah"],
+	["Barış zirvesi", "İhanet affedilsin mi?", "Sicilleri temizle", "Hain damgaları silinir", "Affetme", "Damgalar kalır"],
+	["Kamulaştırma", "En zengin oyuncu ne versin?", "Ülke devri", "Ülke bankaya döner", "Nakit ödeme", "250 $ öder"],
+	["Uluslararası festival", "Kutlamalar nasıl finanse edilsin?", "Turizm geliri", "Herkese 60 $", "Halk şenliği", "Her ülkeye +15 refah"],
+	["Halk referandumu", "Hangi ülkelere yatırım yapılsın?", "Anlaşmalılar", "Anlaşmalı ülkelere +30", "Diğer ülkeler", "Anlaşmasızlara +10"]
+]
+var konsey: CanvasLayer
+var konu := 0
+var kalan_oy := 0.0
+var sonuc_var := false
+var oylar := {}
+var secim := -1
+
+func _oturum_ac(no: int, sure: float):
+	if konsey != null:
+		return
+	if _bilgi_kutusu:
+		_bilgi_kutusu.modulate.a = 0
+	konu = no
+	kalan_oy = sure
+	sonuc_var = false
+	secim = -1
+	oylar.clear()
+	konsey = preload("res://konsey.gd").new()
+	add_child(konsey)
+	var ben = oyuncular[_yerel()]
+	var kart = GUNDEM[no].duplicate()
+	if no == 9: kart[3] = _gorunen_ad(_devir(_nakit_sirasi().back())) + " bankaya"
+	if no == 5: kart[3] = _gorunen_ad(_mutsuz()) + " +35 refah"
+	konsey.kur(kart, tur_sayaci, ben.aktif_mi and not ben.yapay_zeka)
+	if _yetkili():
+		for i in range(oyuncular.size()):
+			var o = oyuncular[i]
+			if o.aktif_mi and o.yapay_zeka:
+				oylar[i] = _bot_oyu(i)
+
+var _gorulen: Array = []
+var _son_konu := -1
+
+func _nakit_sirasi() -> Array:
+	var liste = []
+	for i in oyuncular.size():
+		if oyuncular[i].aktif_mi:
+			liste.append(i)
+	liste.sort_custom(func(a,b): return oyuncular[a].para < oyuncular[b].para)
+	return liste
+
+func _devir(zengin: int) -> String:
+	var aday := ""
+	var sayi := 0
+	for s in harita_sirasi:
+		if not mülkiyet_durumu.has(s) or mülkiyet_durumu[s].sahip != zengin:
+			continue
+		sayi += 1
+		if mülkiyet_durumu[s].seviye == 0 and not _anlasmali_mi(s) and sehirler[s].fiyat <= 250:
+			if aday == "" or sehirler[s].fiyat < sehirler[aday].fiyat:
+				aday = s
+	return aday if sayi > 1 else ""
+
+func _mutsuz() -> String:
+	var aday := ""
+	for s in harita_sirasi:
+		if mülkiyet_durumu.has(s) and (aday == "" or _halk(s) < _halk(aday)):
+			aday = s
+	return aday
+
+func _uygun_konular() -> Array:
+	var ids = _nakit_sirasi()
+	var az = oyuncular[ids.front()].para
+	var cok = oyuncular[ids.back()].para
+	var tek_az = ids.size() > 1 and az < oyuncular[ids[1]].para
+	var tek_cok = ids.size() > 1 and cok > oyuncular[ids[-2]].para
+	var liste = []
+	if tek_az: liste.append(0)
+	if tek_cok and cok >= 300: liste.append(3)
+	if ids.any(func(i): return oyuncular[i].hapiste_mi): liste.append(4)
+	if tek_az and tek_cok and cok - az >= 200: liste.append(6)
+	if ids.any(func(i): return oyuncular[i].get("hain",false)): liste.append(8)
+	if tek_cok and cok >= 500 and _devir(ids.back()) != "": liste.append(9)
+	var s = _mutsuz()
+	if s != "":
+		liste.append_array([1,10])
+		if _halk(s) < 40: liste.append(2)
+		if _halk(s) < 95: liste.append(5)
+		if az >= 100 and _halk(s) > 10: liste.append(7)
+		var ulkeler = mülkiyet_durumu.keys()
+		if ulkeler.any(_anlasmali_mi) and not ulkeler.all(_anlasmali_mi): liste.append(11)
+	return liste
+
+func _gundem_sec() -> int:
+	var uygun = _uygun_konular()
+	if uygun.is_empty() or uygun == [_son_konu]: return -1
+	var havuz = uygun.filter(func(n): return not _gorulen.has(n))
+	if havuz.is_empty():
+		_gorulen.clear()
+		havuz = uygun
+	if havuz.size() > 1: havuz.erase(_son_konu)
+	_son_konu = havuz.pick_random()
+	_gorulen.append(_son_konu)
+	return _son_konu
+
+func _bot_oyu(i: int) -> int:
+	var ids = _nakit_sirasi()
+	var o = oyuncular[i]
+	var benim = mülkiyet_durumu.keys().filter(func(s): return mülkiyet_durumu[s].sahip == i)
+	var risk = benim.any(func(s): return _halk(s) < 40)
+	match konu:
+		0: return int(i != ids.front())
+		6: return int(i != ids.front() and i != ids.back())
+		1,10: return int(risk and o.para >= 200)
+		2: return int(not risk)
+		3: return int(i == ids.back())
+		4: return int(not o.hapiste_mi)
+		5: return int(not benim.has(_mutsuz()))
+		7: return int(not risk or o.para < 150)
+		8: return int(not o.get("hain",false))
+		9: return int(i == ids.back() and o.para > 750)
+		11: return int(not benim.any(_anlasmali_mi))
+	return 0
+
+func _oy_ver(k: int):
+	if secim != -1 or sonuc_var:
+		return
+	secim = k
+	konsey.isaretle()
+	if _yetkili():
+		_oy_al(_yerel(), [tur_sayaci, k])
+	else:
+		Ag.oyun_istegi_gonder("oy", [tur_sayaci, k])
+
+func _oy_al(i: int, a: Array):
+	if konsey == null or sonuc_var or oylar.has(i) or i < 0 or i >= oyuncular.size():
+		return
+	if a.size() != 2 or typeof(a[0]) != TYPE_INT or a[0] != tur_sayaci or typeof(a[1]) != TYPE_INT or not a[1] in [0,1]:
+		return
+	if oyuncular[i].aktif_mi and not oyuncular[i].yapay_zeka:
+		oylar[i] = a[1]
+
+func _oy_say(delta: float):
+	if sonuc_var:
+		return
+	kalan_oy = maxf(0, kalan_oy - delta)
+	konsey.sayac(kalan_oy)
+	if not _yetkili():
+		return
+	var aktif := 0
+	for o in oyuncular:
+		if o.aktif_mi:
+			aktif += 1
+	if kalan_oy <= 0 or (oylar.size() >= aktif and kalan_oy < 13.8):
+		sonuc_var = true
+		_komut("sonuc", [oylar.values().count(0), oylar.values().count(1)])
+
+func _sonucu_goster(sol: int, sag: int):
+	if konsey == null:
+		return
+	sonuc_var = true
+	var kazanan = -1 if sol == sag else int(sag > sol)
+	if kazanan >= 0:
+		var ids = _nakit_sirasi()
+		var fakir = oyuncular[ids.front()]
+		var zengin = oyuncular[ids.back()]
+		var taban = fakir.para
+		match konu:
+			0:
+				for o in oyuncular:
+					if o.aktif_mi and (kazanan == 1 or o.para == taban):
+						o.para += 30 if kazanan else 120
+			1:
+				for s in mülkiyet_durumu:
+					if kazanan == 0:
+						oyuncular[mülkiyet_durumu[s].sahip].para += 10
+					else:
+						_halk_degistir(s, 10)
+			2:
+				for s in mülkiyet_durumu:
+					if kazanan == 1 or _halk(s) < 40:
+						_halk_degistir(s, 8 if kazanan else 25)
+			3:
+				if kazanan == 0: zengin.para -= 150
+			4:
+				if kazanan == 0:
+					for i in ids:
+						oyuncular[i].hapiste_mi = false
+						oyuncular[i].hapis_turu = 0
+			5:
+				if kazanan == 0: _halk_degistir(_mutsuz(),35)
+				else:
+					for s in mülkiyet_durumu: _halk_degistir(s,5)
+			6:
+				fakir.para += 200 if kazanan == 0 else 100
+				if kazanan == 1: zengin.para -= 100
+			7,10:
+				if kazanan == 0:
+					for i in ids: oyuncular[i].para += -50 if konu == 7 else 60
+				else:
+					for s in mülkiyet_durumu: _halk_degistir(s,-10 if konu == 7 else 15)
+			8:
+				if kazanan == 0:
+					for i in ids: oyuncular[i].hain = false
+			9:
+				if kazanan == 0:
+					var ulke = _devir(ids.back())
+					mülkiyet_durumu.erase(ulke)
+					haritadaki_kirayi_guncelle(ulke,0)
+				else: zengin.para -= 250
+			11:
+				for s in mülkiyet_durumu:
+					if _anlasmali_mi(s) == (kazanan == 0):
+						_halk_degistir(s,30 if kazanan == 0 else 10)
+		_tum_kiralari_guncelle()
+		arayuzu_guncelle()
+	konsey.sonuc(sol, sag, kazanan)
+	if _yetkili():
+		await get_tree().create_timer(3.0).timeout
+		if konsey != null:
+			_komut("devam_k")
+
+func _konseyi_kapat():
+	if konsey != null:
+		if _bilgi_kutusu:
+			_bilgi_kutusu.modulate.a = 1
+		konsey.queue_free()
+		konsey = null

@@ -6,7 +6,7 @@ extends Node
 # Oyun mantığının ağ kısmı node_2d.gd içindedir.
 # ==========================================================
 
-const SURUM := 8                 # Farklı sürümler birbirine bağlanmasın diye (2: ihale, tekel, enflasyon; 3: şans destesi; 4: tepkiler, bot kişilikleri; 5: takas; 6: seçmeli kira kalkanı; 7: modlar; 8: halkın sesi)
+const SURUM := 10                 # Farklı sürümler birbirine bağlanmasın diye (2: ihale, tekel, enflasyon; 3: şans destesi; 4: tepkiler, bot kişilikleri; 5: takas; 6: seçmeli kira kalkanı; 7: modlar; 8: halkın sesi; 9: konsey testi; 10: 12 gündem)
 const OYUN_PORTU := 7777         # ENet (oyun trafiği)
 const KESIF_PORTU := 7778        # UDP yayını (oda bulma)
 const MAKS_OYUNCU := 4
