@@ -80,7 +80,7 @@ func isaretle():
 		b.modulate.a = 0.72
 	durum.text = "Oy verdin   •   Sonuç bekleniyor"
 
-func sonuc(sol,sag,k):
+func sonuc(sol,sag,k,fark := 0):
 	bar.hide()
 	for i in 2:
 		tuslar[i].disabled = true
@@ -88,3 +88,7 @@ func sonuc(sol,sag,k):
 	baslik.text = "Karar çıkmadı" if k < 0 else bilgi[2+k*2]+" kabul edildi"
 	durum.text = "%d oy     /     %d oy" % [sol,sag]
 	panel.get_child(2).text = "Eşitlik nedeniyle değişiklik yok" if k < 0 else bilgi[3+k*2]
+	if fark != 0:
+		durum.position.y = 461
+		var renk = MINT if fark > 0 else Color("ff927f")
+		yaz(panel, "Bakiyen  %+d $" % fark, 521, 40, renk, true)

@@ -1748,9 +1748,9 @@ Bekle"
 
 [node name="ZarPaneli" type="Panel" parent="Arayuz" unique_id=1094462396]
 offset_left = 257.0
-offset_top = 236.0
+offset_top = 722.0
 offset_right = 555.0
-offset_bottom = 332.0
+offset_bottom = 818.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_v23_63")
 
 [node name="ZarGorseli" type="Sprite2D" parent="Arayuz/ZarPaneli" unique_id=624647483]
