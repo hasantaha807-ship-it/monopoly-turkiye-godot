@@ -4774,6 +4774,8 @@ var _ozerk_bekleyen := ""           # üstünde durulan, karar bekleyen özerk �
 var _halk_butonu: Button = null
 var _halk_paneli: Control = null
 var _halk_listesi: VBoxContainer = null
+var _rehber: Control
+var _incelenen := -1
 var _halk_kaydirma: ScrollContainer = null
 var _ozerk_paneli: Control = null
 var _ozerk_baslik: Label = null
@@ -4838,8 +4840,36 @@ func _politika_uygula(s: String, n: int):
 	_tum_kiralari_guncelle()
 	_halk_arayuzunu_yenile()
 
-func _refah_kaybi(s: String, miktar: int) -> int:
-	return roundi(miktar * [1.0, 0.6, 2.0][_politika(s)])
+func _refah_kaybi(s: String, miktar: int, onizleme := -1) -> int:
+	var n = _politika(s) if onizleme < 0 else onizleme
+	return roundi(miktar * [1.0, 0.6, 2.0][n])
+
+# Önizleme ve gerçek tahsilat aynı katsayıları ve yuvarlamayı kullanır.
+func _tahsilat_refahi(s: String, pay: int, n := -1) -> int:
+	if pay > 0:
+		return int(_hp("anlasma_artis", 5))
+	var dusus = int(_hp("kira_dusus", 5)) + int(_hp("kat_dusus", 5)) * int(mülkiyet_durumu[s]["seviye"])
+	if bool(mülkiyet_durumu[s].get("ihanet", false)):
+		dusus *= int(_hp("ihanet_kira_carpani", 2))
+	return -_refah_kaybi(s, dusus, n)
+
+func _tur_kaybi(s: String, enflasyon: bool, n := -1) -> int:
+	var miktar = int(_hp("tur_dusus", 3))
+	if enflasyon:
+		miktar += int(_hp("enflasyon_dusus", 5))
+	return _refah_kaybi(s, miktar, n)
+
+func _yonetim_tahmini(s: String, n: int) -> Dictionary:
+	var kira = _kira_hesapla(s, -1, n)
+	var pay = _kira_halk_payi(s, kira)
+	var enf = enf_aralik > 0 and (tur_sayaci + 1) % enf_aralik == 0
+	var refah = _halk(s)
+	var tahsilat = clampi(refah + _tahsilat_refahi(s, pay, n), 0, 100)
+	var kayip = _tur_kaybi(s, enf, n)
+	return {"net": kira - pay, "pay": pay, "tahsilat": tahsilat, "tur": kayip,
+		"son": maxi(0, tahsilat - kayip), "enflasyon": enf,
+		"yatirim": mini(100, refah + _yatirim_artisi(s, n))}
+
 
 func _yatirim_bedeli(s: String) -> int:
 	var bedel = maxi(10, int(round(sehirler[s]["fiyat"] * _hp("yatirim_orani", 0.15) / 10.0)) * 10)
@@ -4891,13 +4921,8 @@ func _kira_halk_etkisi(s: String, alan: int, miktar: int):
 	var pay = _kira_halk_payi(s, miktar)
 	if pay > 0:
 		oyuncular[alan]["para"] -= pay
-		_halk_degistir(s, int(_hp("anlasma_artis", 5)))
 		_bilgi_goster("Halk anlaşması: " + oyuncular[alan]["isim"] + " kiranın " + str(pay) + " " + pb + "'ını " + _gorunen_ad(s) + " halkına verdi", 2.5, Color(1, 0.83, 0.3))
-	else:
-		var dusus = int(_hp("kira_dusus", 5)) + int(_hp("kat_dusus", 5)) * int(mülkiyet_durumu[s]["seviye"])
-		if bool(mülkiyet_durumu[s].get("ihanet", false)):
-			dusus *= int(_hp("ihanet_kira_carpani", 2))
-		_halk_degistir(s, -_refah_kaybi(s, dusus))
+	_halk_degistir(s, _tahsilat_refahi(s, pay))
 	_ayaklanma_kontrol()
 	_tum_kiralari_guncelle()
 
@@ -4905,12 +4930,9 @@ func _kira_halk_etkisi(s: String, alan: int, miktar: int):
 func _halk_tur_sonu(enflasyon_oldu: bool):
 	if not _halk_acik():
 		return
-	var dusus = int(_hp("tur_dusus", 3))
-	if enflasyon_oldu:
-		dusus += int(_hp("enflasyon_dusus", 5))
 	for s in harita_sirasi:
 		if mülkiyet_durumu.has(s):
-			_halk_degistir(s, -_refah_kaybi(s, dusus))
+			_halk_degistir(s, -_tur_kaybi(s, enflasyon_oldu))
 	_ayaklanma_kontrol()
 	_tum_kiralari_guncelle()
 
@@ -5224,45 +5246,14 @@ func _halk_arayuzunu_kur():
 	# 2) Halk paneli (kendi ülkelerinin memnuniyeti, yatırım, anlaşmayı bozma)
 	_halk_paneli = CenterContainer.new()
 	_halk_paneli.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_halk_paneli.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$Arayuz.add_child(_halk_paneli)
-	var hk = PanelContainer.new()
-	hk.custom_minimum_size = Vector2(1510, 0)
-	var hstil = _stil_kutusu(Color("102337"), 26, Color("427280"), 3)
-	hstil.content_margin_left = 26
-	hstil.content_margin_right = 26
-	hstil.content_margin_top = 18
-	hstil.content_margin_bottom = 18
-	hk.add_theme_stylebox_override("panel", hstil)
-	_halk_paneli.add_child(hk)
-	var hv = VBoxContainer.new()
-	hv.add_theme_constant_override("separation", 10)
-	hk.add_child(hv)
-	var baslik = Label.new()
-	baslik.text = "HALKIN SESİ"
-	baslik.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	baslik.add_theme_font_size_override("font_size", 34)
-	baslik.add_theme_color_override("font_color", Color(1, 0.8, 0.35))
-	hv.add_child(baslik)
-	var aciklama = Label.new()
-	aciklama.text = "Refah 25 altındaysa kira −%25   •   75–89 yatırım −%10   •   90+ kira +%10\nSıfırda ayaklanma çıkar. Yönetim değişince 3 tur kilitlenir."
-	aciklama.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	aciklama.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	aciklama.add_theme_font_size_override("font_size", 30)
-	aciklama.add_theme_color_override("font_color", Color(0.75, 0.78, 0.85))
-	hv.add_child(aciklama)
-	_halk_kaydirma = ScrollContainer.new()
-	_halk_kaydirma.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	hv.add_child(_halk_kaydirma)
+	_halk_paneli.mouse_filter = Control.MOUSE_FILTER_STOP
+	_rehber = preload("res://halk_rehberi.gd").new()
+	_halk_paneli.add_child(_rehber)
+	_rehber.kur(self)
+	_halk_kaydirma = _rehber.kaydir
+	_halk_listesi = _rehber.icerik
 	_takas_kaydirmalar.append(_halk_kaydirma)
-	_halk_listesi = VBoxContainer.new()
-	_halk_listesi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_halk_listesi.add_theme_constant_override("separation", 8)
-	_halk_kaydirma.add_child(_halk_listesi)
-	var kapat = _halk_dugmesi("TAHTAYA DÖN", Color("116557"), 32)
-	kapat.custom_minimum_size = Vector2(0, 114)
-	kapat.pressed.connect(_on_halk_kapat_basildi)
-	hv.add_child(kapat)
 	_halk_paneli.hide()
 
 func _ozerk_butonu(secim: String):
@@ -5310,7 +5301,9 @@ func _halk_rengi(deger: int) -> Color:
 
 func _yonetim_ac(s: String):
 	if _takas_suruklendi: return
-	_liste_y = _halk_kaydirma.scroll_vertical if s != "" else _liste_y
+	if _politika_secimi == "":
+		_liste_y = _halk_kaydirma.scroll_vertical
+	_incelenen = _politika(s) if mülkiyet_durumu.has(s) else -1
 	_politika_secimi = s
 	_ihanet_onay = ""
 	_halk_listesini_doldur()
@@ -5320,6 +5313,11 @@ func _konumu_koru():
 	await get_tree().process_frame
 	if _halk_paneli.visible:
 		_halk_kaydirma.scroll_vertical = 0 if _politika_secimi != "" else _liste_y
+
+func _yonetim_incele(s: String, n: int):
+	if _takas_suruklendi or s != _politika_secimi: return
+	_incelenen = n
+	_halk_listesini_doldur()
 
 func _yonetim_onay(s: String, n: int):
 	if not _takas_suruklendi and _politika_uygun(s,n):
@@ -5331,81 +5329,21 @@ func _halk_listesini_doldur():
 		c.queue_free()
 	var i = aktif_oyuncu_indeksi
 	var liste = _sehirleri(i)
-	if _politika_secimi in liste:
-		var hedef = _politika_secimi
-		var bas = _halk_dugmesi("‹   %s   /   Seçmeden geri dön" % _gorunen_ad(hedef), Color("27435c"), 32)
-		bas.custom_minimum_size.y = 108
-		bas.pressed.connect(_yonetim_ac.bind(""))
-		_halk_listesi.add_child(bas)
-		var bilgiler = ["Standart kira   •   Normal refah kaybı","Kira −%15   •   Daha az refah kaybı","Kira +%25   •   İki kat refah kaybı"]
-		for n in [1,0,2]:
-			var aktif = n == _politika(hedef)
-			var kira = _kira_hesapla(hedef,-1,n)
-			var artis = _yatirim_artisi(hedef,n)
-			var metin = POL_AD[n] + "   •   %d $" % kira + ("   •   Mevcut" if aktif else "")
-			var btn = _halk_dugmesi(metin + "\n" + bilgiler[n] + "   •   Yatırım +%d" % artis, POL_RENK[n],32)
-			btn.custom_minimum_size.y = 136
-			btn.disabled = aktif
-			btn.add_theme_color_override("font_disabled_color",Color("afc9df"))
-			btn.pressed.connect(_yonetim_onay.bind(hedef,n))
-			_halk_listesi.add_child(btn)
-		_halk_kaydirma.custom_minimum_size.y = 560
-		return
-	for s in liste:
-		var satir = PanelContainer.new()
-		satir.add_theme_stylebox_override("panel", _stil_kutusu(Color("1c354b"), 16))
-		var h = HBoxContainer.new()
-		h.add_theme_constant_override("separation", 14)
-		satir.add_child(h)
-		var deger = _halk(s)
-		var ad = Label.new()
-		ad.text = _gorunen_ad(s) + "   •   " + str(_kira_hesapla(s)) + " $"
-		var durum = "Altın çağ" if deger >= 90 else ("Refah" if deger >= 75 else ("İstikrarlı" if deger >= 50 else ("Huzursuz" if deger >= 25 else "Protesto")))
-		ad.text += "\n%d / 100   •   %s" % [deger,durum]
-		ad.custom_minimum_size.x = 360
-		ad.add_theme_font_size_override("font_size",30)
-		ad.add_theme_color_override("font_color", Color("ff958b") if deger < 25 else (Color("ffcf75") if deger < 50 else Color("ceeee9")))
-		ad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(ad)
-		var n = _politika(s)
-		var kilit = _kilit(s)
-		var yon = _halk_dugmesi(POL_AD[n] + ("\n%d tur kilitli" % kilit if kilit else "\nYönetimi seç"),POL_RENK[n],29)
-		yon.custom_minimum_size = Vector2(285,134)
-		yon.disabled = kilit > 0
-		yon.add_theme_color_override("font_disabled_color",Color("c0d6e4"))
-		yon.pressed.connect(_yonetim_ac.bind(s))
-		h.add_child(yon)
-		var bedel = _yatirim_bedeli(s)
-		var yatir = _halk_dugmesi("Yatırım  %d $\n+%d refah" % [bedel,mini(100-deger,_yatirim_artisi(s))],Color("116557"),29)
-		yatir.custom_minimum_size = Vector2(264,134)
-		if deger == 100: yatir.text = "Tam refah"
-		elif mülkiyet_durumu[s].get("yatirim_tur",-1)==tur_sayaci: yatir.text = "Yatırım yapıldı"
-		yatir.disabled = not _yatirim_yapilabilir_mi(i, s)
-		var hedef: String = s
-		yatir.pressed.connect(func():
-			if not _takas_suruklendi: _oyuncu_komutu("halk_yatirim", [hedef]))
-		h.add_child(yatir)
-		if _anlasmali_mi(s):
-			var onay = _ihanet_onay == s
-			var boz = _halk_dugmesi("Emin misin?\nİhanet et" if onay else "Anlaşmayı\nboz",Color("a53840") if onay else Color("683646"),28)
-			boz.custom_minimum_size = Vector2(230,134)
-			boz.pressed.connect(func():
-				if _takas_suruklendi: return
-				if _ihanet_onay == hedef: _oyuncu_komutu("ihanet", [hedef])
-				else:
-					_ihanet_onay = hedef
-					_halk_listesini_doldur())
-			h.add_child(boz)
-		else:
-			var uyari = Label.new()
-			uyari.custom_minimum_size.x = 230
-			uyari.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			uyari.text = "Devrim rüzgârı" if _ruzgar_var(s) else ("İhanet gördü" if mülkiyet_durumu[s].get("ihanet",false) else "")
-			uyari.add_theme_color_override("font_color",Color("ffcf75"))
-			uyari.add_theme_font_size_override("font_size",26)
-			h.add_child(uyari)
-		_halk_listesi.add_child(satir)
-	_halk_kaydirma.custom_minimum_size = Vector2(0, mini(liste.size()*174,615))
+	if _politika_secimi == "@rehber":
+		_rehber.yardim()
+	elif _politika_secimi in liste:
+		_rehber.karsilastir(_politika_secimi, _incelenen)
+	else:
+		_politika_secimi = ""
+		_rehber.listeyi_goster(liste, i)
+
+func _halk_anlasma_onayi(s: String):
+	if _takas_suruklendi: return
+	if _ihanet_onay == s:
+		_oyuncu_komutu("ihanet", [s])
+	else:
+		_ihanet_onay = s
+		_halk_listesini_doldur()
 
 # Haritadaki her ülke kartının üstünde ince memnuniyet barı.
 # Çerçeve rengi: altın = halk anlaşması, kırmızı = ihanet görmüş.
