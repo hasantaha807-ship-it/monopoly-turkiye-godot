@@ -7,6 +7,7 @@ var rounds=[]
 var caps=0
 var high=0
 var news=true
+var eski = "--v34" in OS.get_cmdline_user_args()
 func _initialize(): call_deferred("run")
 func run():
 	root.get_node("Global").oyuncu_sayisi=4
@@ -35,6 +36,7 @@ func play(id,shift,mode):
 	var alive=[0,1,2,3]
 	var own=g.mülkiyet_durumu
 	own.clear()
+	g.enf_aralik=mode
 	g.enf_oran=0.25 if mode==8 else 0.2
 	g._haber=-1
 	var deck=range(12)
@@ -57,10 +59,12 @@ func play(id,shift,mode):
 				if d.sahip!=i:continue
 				if strategy==3 and g._kilit(s)==0:
 					var n=1 if d.halk<40 else (2 if d.halk>=68 and cash[i]<550 else 0)
+					if not eski: n=g._bot_politika_tercihi(s,cash[i],40)
 					if n!=d.politika:
 						d.politika=n
 						d.kilit_tur=t+3
-				if d.halk<(65 if strategy==3 and d.politika==2 else 40) and cash[i]>g._yatirim_bedeli(s)+100:
+				var yedek = g._bot_yatirim_yedegi(s,101) if strategy==3 and not eski else 101
+				if d.halk<(65 if strategy==3 and d.politika==2 else 40) and cash[i]>=g._yatirim_bedeli(s)+yedek:
 					cash[i]-=g._yatirim_bedeli(s)
 					d.halk=min(100,d.halk+g._yatirim_artisi(s))
 				if g._insa_edilebilir_mi(i,s) and cash[i]>g._insa_bedeli(s)+350:

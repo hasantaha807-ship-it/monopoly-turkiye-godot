@@ -5322,6 +5322,29 @@ func _bot_ozerk_karari():
 		_komut("ozerk_gec")
 
 # Zar atmadan önce: memnuniyeti düşen ülkelere yatırım; Kumarbaz parası azalınca ihanet edebilir
+# Üç turluk kilitte bir kira tahsilatı olursa grev riski doğar mı?
+func _bot_politika_tercihi(s: String, para: int, esik: int) -> int:
+	if _kilit(s) > 0:
+		return _politika(s)
+	if _halk(s) < esik:
+		return 1
+	if para >= 550 or _halk(s) < 68:
+		return 0
+	var tahmin = _yonetim_tahmini(s, 2)
+	var kalan = int(tahmin.son)
+	for tur in [2, 3]:
+		var enf = enf_aralik > 0 and (tur_sayaci + tur) % enf_aralik == 0
+		kalan -= _tur_kaybi(s, enf, 2)
+	return 2 if kalan >= int(_hp("huzursuzluk_esigi", 25)) else 0
+
+# Tur sonunda refahı sıfırlanacak bir ülkeyi kurtarmak için yedeğe dokunabilir.
+func _bot_yatirim_yedegi(s: String, yedek: int) -> int:
+	var enf = enf_aralik > 0 and (tur_sayaci + 1) % enf_aralik == 0
+	var kalan = _halk(s) - _tur_kaybi(s, enf)
+	if kalan <= 0 and kalan + _yatirim_artisi(s) > 0:
+		return 0
+	return yedek
+
 func _bot_halk_hamlesi():
 	if not _halk_acik():
 		return
@@ -5331,12 +5354,13 @@ func _bot_halk_hamlesi():
 	var liste = _sehirleri(i)
 	liste.sort_custom(func(x, y): return _halk(x) < _halk(y))
 	for s in liste:
-		var tercih = 1 if _halk(s) < esik else (2 if _halk(s) >= 68 and oyuncular[i].para < 550 else 0)
+		var tercih = _bot_politika_tercihi(s, oyuncular[i].para, esik)
 		if _politika_uygun(s,tercih):
 			_komut("politika",[s,tercih])
 		if _halk(s) >= esik and not (_politika(s) == 2 and _halk(s) < 65):
 			continue
-		if not _yatirim_yapilabilir_mi(i, s) or oyuncular[i]["para"] - _yatirim_bedeli(s) < int(kisilik["insa_yedek"]) * 0.5:
+		var yedek = _bot_yatirim_yedegi(s, int(kisilik["insa_yedek"] * 0.5))
+		if not _yatirim_yapilabilir_mi(i, s) or oyuncular[i]["para"] - _yatirim_bedeli(s) < yedek:
 			continue
 		_komut("halk_yatirim", [s])
 		await get_tree().create_timer(0.7).timeout

@@ -30,3 +30,16 @@ Sınırda kalan oyunlar ortalamaya 100 tur olarak dahil edildi. Normal ayarda ha
 Model gerçek Godot kira, tekel, inşaat bedeli, yatırım ve kayıp fonksiyonlarını çağırır. Zar, alım, inşaat ve iflas kararları basitleştirilmiştir. İflasta mülkler ve ayaklanmada ülke doğrudan boşa çıkar. Tur başına en fazla bir ayaklanma vardır. Hapis, şans, takas, konsey, anlaşmalar, komşulara yayılma ve ihale simüle edilmez. Haber sırası karıştırılır. Tur sayıları gerçek telefon maç süresi değildir.
 
 Godot 4.7.1 ile proje kökünde denetim/finalsim.gd ve denetim/poltest.gd dosyalarını --headless --script ile çalıştır. Ağ testi için denetim/polnet.gd dosyasını iki süreçte sırasıyla -- host ve -- client ile başlat. Yerel test fiziksel telefon bağlantısını kapsamaz.
+
+## v3.5 ilk bot deneyi
+
+Aynı 100 zar dizisini dört koltuk sırasıyla her ayarda 400 kez karşılaştırdık. Sabit üç stratejinin yanında dördüncü oyuncu politikayı değiştiriyor. Eski kararları çalıştırmak için finalsim.gd komutunun sonuna `-- --v34` ekle. Yeni sürüm kilit süresinde bir tahsilat ve üç tur kaybı öngörüyor. Bot, tur sonu sıfıra düşecek refahı kurtaracak bir yatırım için nakit yedeğini kullanabiliyor.
+
+| Ayar | Değişken strateji galibiyeti v3.4 → v3.5 | Ayaklanmaları v3.4 → v3.5 | 100 turda bitmeyen maçlar (iki sürümde de) |
+|---|---|---|---|
+| 10 tur | 133 → 133 | 3 → 3 | 6 |
+| 8 tur | 141 → 141 | 1 → 1 | 0 |
+| Enflasyon kapalı | 104 → 104 | 3 → 3 | 99 |
+| 10 tur, haber kapalı | 133 → 132 | 3 → 3 | 6 |
+
+Bu örneklemde kazanma veya ayaklanma açısından bir iyileşme görülmedi. Model sabit bir nakit yedeği kullanır. Gerçek bot kişiliklerini ve tam maç akışını ölçmez. Enflasyonsuz maçlarda süre sınırına ulaşan oyunları ayrıca incelemek gerekiyor.

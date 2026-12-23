@@ -14,6 +14,26 @@ func run():
 		var s="Turkiye"
 		g.mülkiyet_durumu[s]={"sahip":0,"seviye":0,"halk":70}
 		var d=g.mülkiyet_durumu[s]
+		var tur=g.tur_sayaci
+		var aralik=g.enf_aralik
+		g.enf_aralik=10
+		g.tur_sayaci=5
+		assert(g._bot_politika_tercihi(s,400,40)==2)
+		assert(g._bot_politika_tercihi(s,550,40)==0)
+		d.seviye=2
+		assert(g._bot_politika_tercihi(s,400,40)==0)
+		d.seviye=1
+		assert(g._bot_politika_tercihi(s,400,40)==2)
+		g.tur_sayaci=7
+		assert(g._bot_politika_tercihi(s,400,40)==0)
+		d.seviye=0
+		d.halk=6
+		assert(g._bot_politika_tercihi(s,400,40)==1)
+		assert(g._bot_yatirim_yedegi(s,100)==100)
+		g.tur_sayaci=9
+		assert(g._bot_yatirim_yedegi(s,100)==0)
+		g.tur_sayaci=tur
+		g.enf_aralik=aralik
 		for n in 3:
 			d.politika=n
 			for h in [1,24,25,49,50,74,75,89,90,100]:
