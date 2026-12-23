@@ -1886,7 +1886,7 @@ layout_mode = 0
 offset_left = 24.0
 offset_top = 222.0
 offset_right = 576.0
-offset_bottom = 374.0
+offset_bottom = 416.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_v23_45")
 
@@ -1924,7 +1924,7 @@ layout_mode = 0
 offset_left = 36.0
 offset_top = 230.0
 offset_right = 564.0
-offset_bottom = 366.0
+offset_bottom = 408.0
 theme_override_font_sizes/normal_font_size = 23
 theme_override_font_sizes/bold_font_size = 23
 bbcode_enabled = true
