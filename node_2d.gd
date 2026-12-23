@@ -247,11 +247,11 @@ var _borca_dusenler := {}           # borca girip mülk satan oyuncular ("Son An
 const VARSAYILAN_KISILIK := {"alim_yedek": 0, "ihale": 1.0, "ihale_yedek": 100, "insa_yedek": 200, "insa_kat": 2, "yukselt_yedek": 0, "ekstra": 30, "ekstra_para": 800, "kefalet": 300, "tepki": 35, "takas": 20, "takas_esik": 1.15, "halk_esik": 40, "ihanet": 0}
 const BOT_KISILIKLERI := {
 	# Her şeyi alır, ihalede coşar, parasını tuğlaya gömer
-	"Emlakçı Ekrem": {"alim_yedek": 0, "ihale": 1.3, "ihale_yedek": 50, "insa_yedek": 150, "insa_kat": 3, "yukselt_yedek": 0, "ekstra": 20, "ekstra_para": 600, "kefalet": 300, "tepki": 50, "takas": 40, "takas_esik": 1.05, "halk_esik": 30, "ihanet": 0},
+	"Emlakçı Ekrem": {"risk_yedegi": 0.9, "tekel_teklifi": 1.75, "alim_yedek": 0, "ihale": 1.3, "ihale_yedek": 50, "insa_yedek": 150, "insa_kat": 3, "yukselt_yedek": 0, "ekstra": 20, "ekstra_para": 600, "kefalet": 300, "tepki": 50, "takas": 40, "takas_esik": 1.05, "halk_esik": 30, "ihanet": 0},
 	# Kenara para koyar, ihalede ucuzcudur, hapiste beklemeyi kefalete tercih eder
-	"Temkinli Tülay": {"alim_yedek": 350, "ihale": 0.85, "ihale_yedek": 250, "insa_yedek": 500, "insa_kat": 1, "yukselt_yedek": 400, "ekstra": 0, "ekstra_para": 99999, "kefalet": 900, "tepki": 25, "takas": 10, "takas_esik": 1.25, "halk_esik": 50, "ihanet": 0},
+	"Temkinli Tülay": {"risk_yedegi": 1.5, "tekel_teklifi": 1.25, "alim_yedek": 350, "ihale": 0.85, "ihale_yedek": 250, "insa_yedek": 500, "insa_kat": 1, "yukselt_yedek": 400, "ekstra": 0, "ekstra_para": 99999, "kefalet": 900, "tepki": 25, "takas": 10, "takas_esik": 1.25, "halk_esik": 50, "ihanet": 0},
 	# Ekstra zara bayılır, riskten korkmaz
-	"Kumarbaz Kemal": {"alim_yedek": 0, "ihale": 1.1, "ihale_yedek": 100, "insa_yedek": 150, "insa_kat": 2, "yukselt_yedek": 100, "ekstra": 70, "ekstra_para": 400, "kefalet": 300, "tepki": 70, "takas": 25, "takas_esik": 1.0, "halk_esik": 30, "ihanet": 50},
+	"Kumarbaz Kemal": {"risk_yedegi": 0.6, "tekel_teklifi": 1.5, "alim_yedek": 0, "ihale": 1.1, "ihale_yedek": 100, "insa_yedek": 150, "insa_kat": 2, "yukselt_yedek": 100, "ekstra": 70, "ekstra_para": 400, "kefalet": 300, "tepki": 70, "takas": 25, "takas_esik": 1.0, "halk_esik": 30, "ihanet": 50},
 }
 var _bilgi_kutusu: Control = null
 var _bilgi_stili: StyleBoxFlat = null
@@ -659,13 +659,29 @@ func _bot_devral(i: int):
 		ai_hamle_yap()
 
 # --- BOT KARARLARI (sadece sunucuda) ---
+# Görünen altı olası inişin kira yükü. Zar sonucuna veya gizli kartlara bakmaz.
+func _bot_kira_riski(i: int) -> int:
+	var toplam = 0
+	for adim in range(1, 7):
+		var s = harita_sirasi[(oyuncular[i].konum + adim) % harita_sirasi.size()]
+		if not mülkiyet_durumu.has(s): continue
+		var sahip = mülkiyet_durumu[s].sahip
+		if sahip == i or _kira_muaf_mi(i, sahip): continue
+		var kira = _kira_hesapla(s)
+		toplam += roundi(kira * 0.5) if oyuncular[sahip].hapiste_mi else kira
+	return mini(450, ceili(toplam / 6.0 * float(_kisilik(i).get("risk_yedegi", 1.0))))
+
+func _bot_alir_mi(i: int, sehir: String) -> bool:
+	var kalan = oyuncular[i].para - sehirler[sehir].fiyat
+	var yedek = maxi(_bot_kira_riski(i), int(_kisilik(i).alim_yedek))
+	if _grubu_tamamlar_mi(i, sehir): yedek = ceili(yedek * 0.5)
+	return kalan >= yedek
+
 func _bot_tapu_karari(sehir: String):
 	await get_tree().create_timer(1.0).timeout
 	if not is_inside_tree(): return
 	var i = aktif_oyuncu_indeksi
-	var para = oyuncular[i]["para"]
-	var fiyat = sehirler[sehir]["fiyat"]
-	if para >= fiyat and (para - fiyat >= int(_kisilik(i)["alim_yedek"]) or _grubu_tamamlar_mi(i, sehir)):
+	if _bot_alir_mi(i, sehir):
 		_komut("satin_al", [sehir])
 	else:
 		_komut("pas_gec")
@@ -673,7 +689,7 @@ func _bot_tapu_karari(sehir: String):
 func _bot_yukseltme_karari(bedel: int):
 	await get_tree().create_timer(1.5).timeout
 	if not is_inside_tree(): return
-	if oyuncular[aktif_oyuncu_indeksi]["para"] - bedel >= int(_kisilik(aktif_oyuncu_indeksi)["yukselt_yedek"]):
+	if oyuncular[aktif_oyuncu_indeksi]["para"] - bedel >= maxi(_bot_kira_riski(aktif_oyuncu_indeksi), int(_kisilik(aktif_oyuncu_indeksi)["yukselt_yedek"])):
 		_komut("evet")
 	else:
 		_komut("hayir")
@@ -1172,6 +1188,22 @@ func _zar_komutu(ekstra_zar: bool):
 			ekstra_zar = false
 	zar_at_ve_ilerle(ekstra_zar)
 
+func _bot_insaat_sec(i: int) -> String:
+	var butce = oyuncular[i].para - maxi(_bot_kira_riski(i), int(_kisilik(i).insa_yedek))
+	var en_iyi = ""
+	var puan = 0.0
+	for s in _insa_secenekleri(i):
+		var bedel = _insa_bedeli(s)
+		if bedel > butce or bedel <= 0: continue
+		var simdi = _kira_hesapla(s)
+		var sonra = _kira_hesapla(s, mülkiyet_durumu[s].seviye + 1)
+		var artis = sonra - simdi - _kira_halk_payi(s, sonra) + _kira_halk_payi(s, simdi)
+		var getiri = float(artis) / bedel
+		if getiri > puan:
+			en_iyi = s
+			puan = getiri
+	return en_iyi
+
 func ai_hamle_yap():
 	await get_tree().create_timer(1.0).timeout
 	if not is_inside_tree(): return
@@ -1187,16 +1219,12 @@ func ai_hamle_yap():
 	# Halkın Sesi: memnuniyeti düşen ülkelere yatırım (ve Kumarbaz için ara sıra ihanet)
 	await _bot_halk_hamlesi()
 	if not is_inside_tree(): return
-	# Tekeli varsa önce inşaat: en pahalı şehirden başlar; kat sayısı ve yedek para kişiliğe göre
+	# Her kattan sonra bütçeyi ve dengeli inşaat koşullarını yeniden kontrol et.
 	var kisilik = _kisilik(aktif_oyuncu_indeksi)
 	for _kat in range(int(kisilik["insa_kat"])):
-		var secenek = _insa_secenekleri(aktif_oyuncu_indeksi)
-		if secenek.is_empty():
-			break
-		secenek.sort_custom(func(x, y): return sehirler[x]["fiyat"] > sehirler[y]["fiyat"])
-		if oyuncular[aktif_oyuncu_indeksi]["para"] - _insa_bedeli(secenek[0]) < int(kisilik["insa_yedek"]):
-			break
-		_komut("insa", [secenek[0]])
+		var hedef = _bot_insaat_sec(aktif_oyuncu_indeksi)
+		if hedef.is_empty(): break
+		_komut("insa", [hedef])
 		await get_tree().create_timer(0.7).timeout
 		if not is_inside_tree(): return
 	var o_oyuncu = oyuncular[aktif_oyuncu_indeksi]
@@ -2603,10 +2631,33 @@ func _sat(sehir_adi: String):
 	if not mülkiyet_durumu.has(sehir_adi): return
 	mulku_bankaya_sat(sehir_adi, _satis_bedeli(sehir_adi))
 
+# İhale tabanında borca karşılık kaybedilecek kira ve grup bonusu.
+func _bot_satis_sec(i: int, liste: Array) -> String:
+	var borc = maxi(1, -oyuncular[i].para)
+	var hedef = ""
+	var en_az = INF
+	for m in liste:
+		var s = m.sehir_adi
+		var kira = _kira_hesapla(s)
+		var kayip = float(kira - _kira_halk_payi(s, kira))
+		if _tekel_mi(i, s):
+			for diger in _grup_sehirleri(s):
+				if diger == s: continue
+				var gelir = _kira_hesapla(diger)
+				var oran = 0.5 if mülkiyet_durumu[diger].seviye == 0 else 1.0 / 3.0
+				kayip += (gelir - _kira_halk_payi(diger, gelir)) * oran
+		# Fazla nakit için gereksiz yere büyük bir gelir kaynağından vazgeçme.
+		var puan = kayip / maxi(1, mini(borc, m.satis_bedeli))
+		if m.satis_bedeli < borc: puan *= 1.25
+		if puan < en_az:
+			en_az = puan
+			hedef = s
+	return hedef
+
 func ai_mulk_sat(satilabilir_liste):
 	await get_tree().create_timer(1.0).timeout
 	if not is_inside_tree(): return
-	_komut("ihaleye_cikar", [satilabilir_liste[0]["sehir_adi"]])
+	_komut("ihaleye_cikar", [_bot_satis_sec(aktif_oyuncu_indeksi, satilabilir_liste)])
 
 func mulku_bankaya_sat(sehir_adi, satis_bedeli):
 	oyuncular[aktif_oyuncu_indeksi]["para"] += satis_bedeli
@@ -2750,7 +2801,7 @@ func _on_ihale_timer_timeout():
 				continue
 			if siradaki > _bot_ihale_siniri(i):
 				ihale_verileri["cekilenler"].append(i)   # bu fiyata değmez, çekilir
-			elif oyuncular[i]["para"] - siradaki >= (mini(100, int(_kisilik(i)["ihale_yedek"])) if kelepir else int(_kisilik(i)["ihale_yedek"])):
+			elif oyuncular[i].para - siradaki >= _bot_ihale_yedegi(i, kelepir):
 				adaylar.append(i)
 
 		if adaylar.size() > 0:
@@ -2780,6 +2831,10 @@ func _ihalede_aday_kalmadi() -> bool:
 	return true
 
 # Bot bu şehre en fazla ne öder? Grubunu tamamlıyorsa çok, rakibinkini bozuyorsa biraz daha fazla
+func _bot_ihale_yedegi(i: int, kelepir: bool) -> int:
+	var taban = int(_kisilik(i).ihale_yedek)
+	return maxi(_bot_kira_riski(i), mini(100, taban) if kelepir else taban)
+
 func _bot_ihale_siniri(i: int) -> int:
 	var s = ihale_verileri["sehir"]
 	var f = sehirler[s]["fiyat"]
@@ -4357,36 +4412,34 @@ func _mulku_devret(s: String, yeni_sahip: int):
 
 # --- Bot kararları (sadece sunucuda) ---
 # Bir şehrin bot için değeri: grubu tamamlıyorsa ya da tekelini bozuyorsa çok daha değerli
-func _bot_sehir_degeri(bot: int, s: String, aliyor: bool, karsi: int) -> float:
+# Bir paket aynı gruptan hem alınan hem verilen şehirler içerebilir.
+func _bot_sehir_degeri(bot: int, s: String, t: Dictionary) -> float:
 	var deger = float(_mulk_degeri(s))
 	var grup = _grup_sehirleri(s)
+	if grup.size() < 2: return deger
+	var aliyor = s in t.ver
 	var bende = 0
 	var onda = 0
-	for g in grup:
-		if mülkiyet_durumu.has(g):
-			if int(mülkiyet_durumu[g]["sahip"]) == bot:
-				bende += 1
-			elif int(mülkiyet_durumu[g]["sahip"]) == karsi:
-				onda += 1
-	if aliyor:
-		if grup.size() > 1 and bende == grup.size() - 1:
-			deger *= 1.8      # bu şehirle tekel kuruyor
-	else:
-		if grup.size() > 1 and bende == grup.size():
-			deger *= 4.0      # tekelini bozmak istemez
-		elif grup.size() > 1 and onda == grup.size() - 1:
-			deger *= 1.7      # karşı tarafa tekel kazandırır
+	for yer in grup:
+		var sahip = mülkiyet_durumu.get(yer, {}).get("sahip", -1)
+		if yer in t.ver: sahip = bot
+		elif yer in t.al: sahip = t.kimden
+		if sahip == bot: bende += 1
+		elif sahip == t.kimden: onda += 1
+	if aliyor and bende == grup.size(): return deger * 1.8
+	if not aliyor:
+		if _tekel_mi(bot, s): return deger * 4.0
+		if onda == grup.size(): return deger * 1.7
 	return deger
 
 func _bot_takas_karari(bot: int, t: Dictionary) -> bool:
-	var karsi = int(t["kimden"])
 	var alinan = float(t["ver_para"])
 	var verilen = float(t["al_para"])
 	for s in t["ver"]:
-		alinan += _bot_sehir_degeri(bot, str(s), true, karsi)
+		alinan += _bot_sehir_degeri(bot, str(s), t)
 	for s in t["al"]:
-		verilen += _bot_sehir_degeri(bot, str(s), false, karsi)
-	if oyuncular[bot]["para"] - int(t["al_para"]) + int(t["ver_para"]) < 50:
+		verilen += _bot_sehir_degeri(bot, str(s), t)
+	if t.al_para > t.ver_para and oyuncular[bot].para - t.al_para + t.ver_para < maxi(50, _bot_kira_riski(bot)):
 		return false
 	if verilen <= 0.0:
 		return alinan > 0.0
@@ -4419,15 +4472,21 @@ func _bot_takas_dene(bot: int) -> bool:
 			adaylar.append(s)
 	if adaylar.is_empty():
 		return false
-	var hedef: String = adaylar[randi() % adaylar.size()]
-	var sahibi = int(mülkiyet_durumu[hedef]["sahip"])
-	var teklif = int(round(_mulk_degeri(hedef) * randf_range(1.3, 1.6) / 10.0)) * 10
-	if oyuncular[bot]["para"] - teklif < int(k["insa_yedek"]):
-		return false
-	var a = [bot, sahibi, [], teklif, [hedef], 0]
-	if not _takas_teklifi_gecerli(a):
-		return false
-	_komut("takas_teklif", a)
+	var butce = oyuncular[bot].para - maxi(int(k.insa_yedek), _bot_kira_riski(bot))
+	var en_iyi = []
+	var puan = 0.0
+	for hedef in adaylar:
+		var sahibi = int(mülkiyet_durumu[hedef].sahip)
+		var teklif = roundi(_mulk_degeri(hedef) * float(k.get("tekel_teklifi", 1.5)) / 10.0) * 10
+		if teklif > butce: continue
+		var a = [bot, sahibi, [], teklif, [hedef], 0]
+		if not _takas_teklifi_gecerli(a): continue
+		var getiri = float(_kira_hesapla(hedef)) / maxi(1, teklif)
+		if getiri > puan:
+			puan = getiri
+			en_iyi = a
+	if en_iyi.is_empty(): return false
+	_komut("takas_teklif", en_iyi)
 	return true
 
 # --- Arayüz: teklif hazırlama paneli ---
@@ -5815,7 +5874,11 @@ func _bot_oyu(i: int) -> int:
 	match konu:
 		0: return int(i != ids.front())
 		6: return int(i != ids.front() and i != ids.back())
-		1,10: return int(risk and o.para >= 200)
+		1,10:
+			var esik = int(_kisilik(i).halk_esik)
+			var kritik = benim.any(func(s): return _halk(s) <= _tur_kaybi(s, enf_aralik > 0 and (tur_sayaci + 1) % enf_aralik == 0))
+			var nakit_lazim = o.para < maxi(150, _bot_kira_riski(i))
+			return int(kritik or (not nakit_lazim and benim.any(func(s): return _halk(s) < esik)))
 		2: return int(not risk)
 		3: return int(i == ids.back())
 		4: return int(not o.hapiste_mi)

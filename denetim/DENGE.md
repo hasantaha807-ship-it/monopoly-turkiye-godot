@@ -43,3 +43,18 @@ Aynı 100 zar dizisini dört koltuk sırasıyla her ayarda 400 kez karşılaşt�
 | 10 tur, haber kapalı | 133 → 132 | 3 → 3 | 6 |
 
 Bu örneklemde kazanma veya ayaklanma açısından bir iyileşme görülmedi. Model sabit bir nakit yedeği kullanır. Gerçek bot kişiliklerini ve tam maç akışını ölçmez. Enflasyonsuz maçlarda süre sınırına ulaşan oyunları ayrıca incelemek gerekiyor.
+
+## v3.5 Test 2 · bot karşılaştırması
+
+`godot --headless --script res://denetim/bot_mac.gd -- 350000` komutunu 350000 ve 450000 başlangıç değerleriyle birer kez çalıştır. Her seride 50 zar dizisi ve dört koltuk rotasyonu var. Her mod ve karar sürümü için 400 maç, toplam 1.600 koşu. Aynı zarlar tekrar kullanıldığı için bunlar bağımsız 1.600 örnek sayılmaz.
+
+| Mod ve kararlar | Ortalama tur (100 ile sınırlı) | Sınırda bitmemiş | Zorunlu satış | Satışta bozulan tekel | 12. tur sonunda sonuncuyken kazanan |
+|---|---:|---:|---:|---:|---:|
+| Türkiye Test 1 | 60,58 | 78 | 5691 | 492 | 24 |
+| Türkiye Test 2 | 60,04 | 84 | 5589 | 422 | 23 |
+| Dünya Test 1 | 57,52 | 57 | 6156 | 510 | 30 |
+| Dünya Test 2 | 56,99 | 55 | 6274 | 466 | 42 |
+
+Sıralama toplam servete göre hesaplanır. Son sırada eşitlik varsa geri dönüş sayımına alınmaz. İki modda da satışla bozulan tekeller azaldı. Dünya'da geri dönüş artarken zorunlu satış da arttı. Türkiye'de süre sınırına ulaşan maçlar arttı. Bu veriler genel bir kazanma avantajı veya kalıcı denge iyileşmesi kanıtlamıyor.
+
+Model Test 1'in alım, inşaat ve ilk mülkü satma kararlarını Test 2 ile karşılaştırır. Dört oyuncu standart profil, Ekrem, Tülay ve Kemal. Tek zar, on turda %20 enflasyon ve borç satışında banka tabanı kullanılır. Dünya'da tur sonunda refahı tükenen mülkler boşa çıkar. Canlı ihale, şans kartları, hapis, ekstra zar, takas, konsey, anlaşma ve haber akışı modellenmez. Gerçek karar işlevlerinin ayrı senaryoları için `denetim/bot_test.gd` çalıştırılır.
