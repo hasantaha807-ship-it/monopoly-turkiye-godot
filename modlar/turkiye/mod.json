@@ -32,8 +32,8 @@
   {"id": "Istanbul", "tur": "sehir", "ad": "İstanbul", "fiyat": 500, "kira": 120, "renk": [0.2, 0.4, 0.8]}
  ],
  "kartlar": {
-  "dogum_gunu": {"baslik": "DOĞUM GÜNÜ HEDİYESİ", "tur": "oyuncu", "metin": "Bugün senin doğum günün! İstediğin bir oyuncu sana [b]100 TL[/b] hediye eder.", "kisa": "DOĞUM GÜNÜ"},
-  "borc_senedi": {"baslik": "BORÇ SENEDİ", "tur": "oyuncu", "metin": "İstediğin bir oyuncudan [b]150 TL[/b] borç al. Karşılığında o oyuncu, senin bir sonraki turuna kadar şehirlerinde kira ödemez.", "kisa": "BORÇ SENEDİ"},
+  "dogum_gunu": {"baslik": "DOĞUM GÜNÜ HEDİYESİ", "tur": "oyuncu", "metin": "Bugün senin doğum günün! Seçtiğin oyuncu sana en fazla [b]100 TL[/b] hediye eder.", "kisa": "DOĞUM GÜNÜ"},
+  "borc_senedi": {"baslik": "BORÇ SENEDİ", "tur": "oyuncu", "metin": "Seçtiğin oyuncudan en fazla [b]150 TL[/b] borç al. Karşılığında o oyuncu, senin bir sonraki turuna kadar şehirlerinde kira ödemez.", "kisa": "BORÇ SENEDİ"},
   "hayirsever": {"baslik": "HAYIRSEVER", "tur": "oyuncu", "metin": "İstediğin bir oyuncuya [b]100 TL[/b] bağışla. İyilik karşılıksız kalmaz: eline bir [b]Kira Kalkanı[/b] kartı geçer.", "kisa": "HAYIRSEVER"},
   "yer_degistirme": {"baslik": "YER DEĞİŞTİRME", "tur": "oyuncu", "metin": "İstediğin bir oyuncuyla arabanın yerini değiştir. Kimse kira ödemez, sadece arabalar yer değiştirir.", "kisa": "YER DEĞİŞTİRME"},
   "komsu_pazarligi": {"baslik": "KOMŞU PAZARLIĞI", "tur": "sehir", "metin": "Başka bir oyuncunun katsız bir şehrini liste fiyatından satın alabilirsin; satmayı reddedemez. Tekel grubundaki şehirler alınamaz.", "kisa": "KOMŞU PAZARLIĞI"},

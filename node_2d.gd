@@ -4,7 +4,6 @@ extends Node2D
 @onready var tapu_karti = $Arayuz/TapuKarti
 @onready var renk_bandi = $Arayuz/TapuKarti/RenkBandi
 @onready var sehir_adi_etiketi = $Arayuz/TapuKarti/RenkBandi/SehirAdi
-@onready var detay_yazisi = $Arayuz/TapuKarti/DetayYazisi
 @onready var sayac_etiketi = $Arayuz/TapuKarti/ColorRect/Sayac
 @onready var bakiye_etiketi = $Arayuz/OyuncuPaneli/ScrollContainer/BakiyeYazisi 
 @onready var karar_timer = $Arayuz/TapuKarti/KararTimer
@@ -557,9 +556,13 @@ func _evleri_yeniden_ciz():
 
 func _butonlari_yenile():
 	var kontrol = not _kontrol_bende()
-	satin_al_butonu.disabled = kontrol
+	var o = oyuncular[aktif_oyuncu_indeksi]
+	var s = harita_sirasi[o["konum"]]
+	satin_al_butonu.disabled = kontrol or (tapu_karti.visible and sehirler.has(s) and o["para"] < sehirler[s]["fiyat"])
 	pas_gec_butonu.disabled = kontrol
-	evet_butonu.disabled = kontrol
+	evet_butonu.disabled = kontrol or (yukseltme_paneli.visible and mülkiyet_durumu.has(s) and mülkiyet_durumu[s]["seviye"] < 4 and o["para"] < _insa_bedeli(s))
+	if ihale_aktif:
+		_ihale_butonlarini_ayarla()
 	hayir_butonu.disabled = kontrol
 	karti_kapat_butonu.disabled = kontrol
 	kefalet_butonu.disabled = kontrol
@@ -1257,19 +1260,17 @@ func _kareye_vardi():
 			_gecikmeli(2.0, "tamam")
 
 	elif sehirler.has(durulan_yer):
-		var fiyat = sehirler[durulan_yer]["fiyat"]
 		if mülkiyet_durumu.has(durulan_yer):
 			var sahip_indeksi = mülkiyet_durumu[durulan_yer]["sahip"]
 			var mevcut_seviye = mülkiyet_durumu[durulan_yer]["seviye"]
 
 			if sahip_indeksi == aktif_oyuncu_indeksi:
 				if mevcut_seviye < 4:
-					var yukseltme_bedeli = int(fiyat * [0.5, 0.75, 1.0, 1.5][mevcut_seviye])
-					var sonraki_kira = _kira_hesapla(durulan_yer, mevcut_seviye + 1)
+					var yukseltme_bedeli = _insa_bedeli(durulan_yer)
 
-					evet_butonu.disabled = not _kontrol_bende()
+					evet_butonu.disabled = not _kontrol_bende() or o_oyuncu["para"] < yukseltme_bedeli
 					hayir_butonu.disabled = not _kontrol_bende()
-					yukseltme_panelini_goster(_buyuk_ad(durulan_yer), mevcut_seviye, yukseltme_bedeli, sonraki_kira)
+					yukseltme_panelini_goster(durulan_yer)
 
 					if o_oyuncu["yapay_zeka"] and _yetkili():
 						_bot_yukseltme_karari(yukseltme_bedeli)
@@ -1430,7 +1431,18 @@ func _kart_secenekleri(kart: String) -> Array:
 				continue
 			if (kart == "yer_degistirme" or kart == "hapse_yolla") and oyuncular[i]["hapiste_mi"]:
 				continue
-			liste.append({"deger": str(i), "yazi": oyuncular[i]["isim"] + "\n" + str(oyuncular[i]["para"]) + " " + _para_simgesi(), "renk": oyuncular[i]["renk"], "aktif": true})
+			var bilgi = str(oyuncular[i]["para"]) + " " + pb
+			if kart in ["dogum_gunu", "borc_senedi"]:
+				var gelir = _aktarilabilir(i, 100 if kart == "dogum_gunu" else 150)
+				bilgi = "+%d %s  →  %d %s" % [gelir, pb, oyuncular[ben]["para"] + gelir, pb]
+			elif kart == "yer_degistirme":
+				var kare = harita_sirasi[oyuncular[i]["konum"]]
+				bilgi = _gorunen_ad(kare)
+				if kare.begins_with("Sans"):
+					bilgi = "Şans kartı"
+				elif kare == "Baslangic":
+					bilgi = "Başlangıç"
+			liste.append({"deger": str(i), "yazi": oyuncular[i]["isim"] + "\n" + bilgi, "renk": oyuncular[i]["renk"], "aktif": true})
 	elif kart == "ucak_bileti":
 		for s in harita_sirasi:
 			if sehirler.has(s) and not mülkiyet_durumu.has(s):
@@ -1442,7 +1454,9 @@ func _kart_secenekleri(kart: String) -> Array:
 			var sahip = int(mülkiyet_durumu[s]["sahip"])
 			if sahip == ben or not oyuncular[sahip]["aktif_mi"] or int(mülkiyet_durumu[s]["seviye"]) > 0 or _tekel_mi(sahip, s):
 				continue
-			liste.append({"deger": s, "yazi": _gorunen_ad(s) + "\n" + oyuncular[sahip]["isim"] + " · " + str(sehirler[s]["fiyat"]) + " " + pb, "renk": oyuncular[sahip]["renk"], "aktif": oyuncular[ben]["para"] >= sehirler[s]["fiyat"]})
+			var fiyat = sehirler[s]["fiyat"]
+			var detay = "%s  ·  %d %s\n%s\n%s" % [_gorunen_ad(s), fiyat, pb, oyuncular[sahip]["isim"], _kalan_para(oyuncular[ben]["para"], fiyat)]
+			liste.append({"deger": s, "yazi": detay, "renk": oyuncular[sahip]["renk"], "aktif": oyuncular[ben]["para"] >= fiyat})
 		if not liste.is_empty():
 			liste.append({"deger": "-", "yazi": "Vazgeç", "renk": Color(0.45, 0.4, 0.35), "aktif": true})
 	return liste
@@ -1597,11 +1611,14 @@ func _kart_turunu_bitir():
 
 # Para aktarımı (-1 = banka). Sırası gelmeyen oyuncu elindekinden fazlasını ödemez;
 # sırası gelen oyuncu eksiye düşebilir (tur sonunda borç kontrolü yapılır).
+func _aktarilabilir(odeyen: int, miktar: int) -> int:
+	if odeyen >= 0 and odeyen != aktif_oyuncu_indeksi:
+		return mini(miktar, maxi(int(oyuncular[odeyen]["para"]), 0))
+	return miktar
+
 func _para_aktar(odeyen: int, alan: int, miktar: int) -> int:
-	var tutar = miktar
+	var tutar = _aktarilabilir(odeyen, miktar)
 	if odeyen >= 0:
-		if odeyen != aktif_oyuncu_indeksi:
-			tutar = mini(tutar, maxi(int(oyuncular[odeyen]["para"]), 0))
 		oyuncular[odeyen]["para"] -= tutar
 	if alan >= 0:
 		oyuncular[alan]["para"] += tutar
@@ -1904,7 +1921,7 @@ func _kart_arayuzunu_kur():
 	$Arayuz.add_child(kok)
 
 	_kart_kutu = PanelContainer.new()
-	_kart_kutu.custom_minimum_size = Vector2(640, 0)
+	_kart_kutu.custom_minimum_size = Vector2(1100, 0)
 	var stil = StyleBoxFlat.new()
 	stil.bg_color = Color(0.91, 0.89, 0.83)
 	stil.set_corner_radius_all(22)
@@ -1959,9 +1976,9 @@ func _kart_arayuzunu_kur():
 	cizgi.color = Color(0.45, 0.38, 0.3, 0.55)
 	v.add_child(cizgi)
 
-	_kart_metin = _kart_yazi_alani(25)
+	_kart_metin = _kart_yazi_alani(32)
 	v.add_child(_kart_metin)
-	_kart_ek_bilgi = _kart_yazi_alani(21)
+	_kart_ek_bilgi = _kart_yazi_alani(29)
 	v.add_child(_kart_ek_bilgi)
 
 	var izgara_ortala = CenterContainer.new()
@@ -1973,7 +1990,7 @@ func _kart_arayuzunu_kur():
 
 	_kart_durum = Label.new()
 	_kart_durum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_kart_durum.add_theme_font_size_override("font_size", 19)
+	_kart_durum.add_theme_font_size_override("font_size", 26)
 	_kart_durum.add_theme_color_override("font_color", Color(0.4, 0.34, 0.28))
 	v.add_child(_kart_durum)
 
@@ -1981,7 +1998,7 @@ func _kart_arayuzunu_kur():
 	v.add_child(buton_ortala)
 	var devam = Button.new()
 	devam.text = "DEVAM ET"
-	devam.custom_minimum_size = Vector2(260, 62)
+	devam.custom_minimum_size = Vector2(400, 100)
 	devam.add_theme_font_size_override("font_size", 26)
 	devam.add_theme_color_override("font_color", Color.WHITE)
 	devam.add_theme_color_override("font_disabled_color", Color(0.92, 0.92, 0.92))
@@ -2020,7 +2037,7 @@ func _kart_panelini_doldur(kart: String, secenekler: Array):
 	for c in _kart_secenek_izgara.get_children():
 		_kart_secenek_izgara.remove_child(c)
 		c.queue_free()
-	_kart_secenek_izgara.columns = clampi(secenekler.size(), 1, 3)
+	_kart_secenek_izgara.columns = clampi(secenekler.size(), 1, 5 if secenekler.size() > 9 else 3)
 	_kart_secenek_izgara.visible = not secenekler.is_empty()
 	for s in secenekler:
 		_kart_secenek_izgara.add_child(_kart_secenek_butonu(s))
@@ -2030,8 +2047,15 @@ func _kart_panelini_doldur(kart: String, secenekler: Array):
 func _kart_secenek_butonu(s: Dictionary) -> Button:
 	var b = Button.new()
 	b.text = str(s["yazi"])
-	b.custom_minimum_size = Vector2(178, 64)
-	b.add_theme_font_size_override("font_size", 20)
+	var sutun = _kart_secenek_izgara.columns
+	var genislik = 320 if sutun > 3 else 384
+	b.custom_minimum_size = Vector2(genislik, 106)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var font = b.get_theme_font("font")
+	var boyut = 26 if sutun > 3 else 29
+	while boyut > 19 and font.get_multiline_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, boyut).x > genislik - 16:
+		boyut -= 1
+	b.add_theme_font_size_override("font_size", boyut)
 	b.add_theme_color_override("font_color", Color(0.13, 0.1, 0.08))
 	b.add_theme_color_override("font_hover_color", Color(0.05, 0.03, 0.02))
 	b.add_theme_color_override("font_pressed_color", Color(0.05, 0.03, 0.02))
@@ -2066,15 +2090,27 @@ func _kart_butonlarini_yenile():
 	_kart_durum.visible = _kart_durum.text != ""
 
 # Kartın altındaki, o anki duruma göre hesaplanan bilgi satırı
+func _kart_bakiyesi(fark: int) -> String:
+	var para = oyuncular[aktif_oyuncu_indeksi]["para"]
+	var renk = "#186139" if fark >= 0 else "#a73221"
+	return "[color=%s][b]Bakiye  %d → %d %s  (%+d %s)[/b][/color]" % [renk, para, para + fark, pb, fark, pb]
+
 func _kart_ek_bilgisi(kart: String, secenekler: Array) -> String:
 	var ben = aktif_oyuncu_indeksi
 	var o = oyuncular[ben]
 	var tur = str(KART_BILGILERI[kart]["tur"])
-	var uyari = "[color=#b3261e][b]DİKKAT: Bakiyen eksiye düşecek![/b][/color]"
+	var uyari = "[color=#b3261e][b]Bakiye eksiye düşer. Borcu kapatman gerekir.[/b][/color]"
+	if tur == "oyuncu" and secenekler.is_empty():
+		return "Seçilebilecek oyuncu yok. Kartın etkisi olmadı."
 	match kart:
 		"ucak_bileti":
 			if secenekler.is_empty():
-				return _kelime("Boş şehir kalmadı: bilet iade edildi, [b]100 " + pb + "[/b] alırsın.")
+				return _kelime("Boş şehir kalmadı. Bilet iadesi\n") + _kart_bakiyesi(100)
+			return "Uçuş ücretsiz. Aşağıdaki tutarlar satış fiyatı."
+		"dogum_gunu", "borc_senedi":
+			return "Rakip en fazla elindeki parayı verir.\nAlacağın tutar → Yeni bakiyen"
+		"yer_degistirme":
+			return "İsmin altındaki kareye geçersin. Orada kart çekmezsin."
 		"komsu_pazarligi":
 			if secenekler.is_empty():
 				return _kelime("Satın alınabilecek şehir yok.")
@@ -2083,51 +2119,66 @@ func _kart_ek_bilgisi(kart: String, secenekler: Array) -> String:
 					return ""
 			return _kelime("Paran hiçbir şehre yetmiyor.")
 		"hayirsever":
-			var notlar = []
+			var notlar = [_kart_bakiyesi(-100)]
 			if o["kartlar"].size() >= EL_SINIRI:
 				notlar.append("Elin dolu olduğu için kalkan verilemez.")
 			if o["para"] < 100:
 				notlar.append(uyari)
-			if not secenekler.is_empty():
-				return "\n".join(PackedStringArray(notlar))
+			return "\n".join(PackedStringArray(notlar))
 		"cay_ocagi":
 			var z = _en_zengin()
-			return "En zengin: " + _renkli_isim(z) + "  (" + str(oyuncular[z]["para"]) + " " + pb + ")"
+			var kalan = oyuncular[z]["para"]
+			var degisim = 0
+			for i in range(4):
+				if i != z and oyuncular[i]["aktif_mi"]:
+					var pay = 30 if z == ben else clampi(kalan, 0, 30)
+					kalan -= pay
+					if i == ben:
+						degisim = pay
+			return "Ödeyen  %s\n%s" % [_renkli_isim(z), _kart_bakiyesi(kalan - o["para"] if z == ben else degisim)]
 		"bayram_harcligi":
 			var f = _en_fakir()
-			return "En fakir: " + _renkli_isim(f) + "  (" + str(oyuncular[f]["para"]) + " " + pb + ")"
+			return "%s  ·  Bakiye %d → %d %s" % [_renkli_isim(f), oyuncular[f]["para"], oyuncular[f]["para"] + 100, pb]
 		"yazi_tura":
-			return "Rakibin: " + _renkli_isim(_sonraki_aktif(ben))
+			var rakip = _sonraki_aktif(ben)
+			if rakip == ben:
+				return "Rakip yok. Bakiye değişmez."
+			return "Rakip  %s\nTura gelirse %d %s  ·  Yazı gelirse %d %s kalır" % [_renkli_isim(rakip), o["para"] + _aktarilabilir(rakip, 100), pb, o["para"] - 100, pb]
 		"dugun":
-			return "Parası yetmeyen elindeki kadarını verir."
+			var toplam = 0
+			for i in range(4):
+				if i != ben and oyuncular[i]["aktif_mi"]:
+					toplam += _aktarilabilir(i, 50)
+			return "Parası yetmeyen elindeki kadarını verir.\n" + _kart_bakiyesi(toplam)
+		"vergi_affi":
+			return _kart_bakiyesi(150)
 		"dedikodu":
 			return _servet_siralamasi()
 		"trafik_cezasi":
-			if o["para"] < 100:
-				return uyari
+			return _kart_bakiyesi(-100) + ("\n" + uyari if o["para"] < 100 else "")
 		"emlak_vergisi":
 			var kat = _toplam_kat(ben)
 			if kat == 0:
 				return "Hiç katın yok: vergi çıkmadı."
-			var metin = "Senin katların: " + str(kat) + "  →  [b]" + str(kat * 25) + " " + pb + "[/b]"
+			var metin = "%d kat × 25 %s\n" % [kat, pb] + _kart_bakiyesi(-kat * 25)
 			if o["para"] < kat * 25:
 				metin += "\n" + uyari
 			return metin
 		"kentsel_donusum":
 			var h = _kentsel_donusum_hedefi(ben)
 			if h == "":
-				return _kelime("Kat çıkabileceğin şehir yok: [b]100 " + pb + "[/b] destek alırsın.")
-			return "Bedava kat: [b]" + _gorunen_ad(h) + "[/b]"
+				return _kelime("Kat çıkabileceğin şehir yok. Destek ödemesi\n") + _kart_bakiyesi(100)
+			return "Ücretsiz  [b]%s[/b]\n%s" % [_kat_basligi(h), _kat_getirisi(h)]
 		"otoyol":
-			return "Maaş: [b]+" + str(tur_maasi) + " " + pb + "[/b]"
+			return _kart_bakiyesi(tur_maasi)
 		"yanlis_adres":
 			if o["kartlar"].has("torpil"):
 				return "[color=#1e6b2a][b]Torpilin var: hapse girmeyeceksin![/b][/color]"
 		"piyango":
+			var tahmin = "Yeni bakiye  ·  6 gelirse %d %s  ·  Diğer zarlarda %d %s" % [o["para"] + 300, pb, o["para"] - 30, pb]
 			if o["para"] < 30:
-				return "Kaybedersen bakiyen eksiye düşebilir."
-	if tur == "oyuncu" and secenekler.is_empty():
-		return "Seçilebilecek oyuncu yok: kartın etkisi olmadı."
+				tahmin += "\n[color=#b3261e]Kaybedersen borca girersin.[/color]"
+			return tahmin
 	if tur == "el":
 		if o["kartlar"].size() >= EL_SINIRI:
 			return "[color=#b3261e]Elin dolu (en fazla " + str(EL_SINIRI) + " kart): bu kart desteye geri döner.[/color]"
@@ -2525,14 +2576,43 @@ func _ihaleye_cikar(sehir: String):
 	if not mülkiyet_durumu.has(sehir): return
 	_ihale_kurulumu_yap(sehir, _satis_bedeli(sehir))
 
+func _kalan_para(para: int, bedel: int) -> String:
+	return str(absi(para - bedel)) + " " + pb + (" kalır" if para >= bedel else " eksik")
+
+# İndirim sadece banka ihalesi kazanılınca uygulanır. Teklif için tam tutar gerekir.
+func _ihale_bedeli(i: int, bedel: int) -> int:
+	if ihale_verileri["satici"] == -1 and oyuncular[i]["kartlar"].has("ihale_karti"):
+		return maxi(10, int(round(bedel * 0.8 / 10.0)) * 10)
+	return bedel
+
 func _ihale_butonlarini_ayarla():
 	var ben = _yerel()
+	var lider = ihale_verileri["kazanan_indeks"]
+	var fiyat = ihale_verileri["guncel_teklif"]
+	var siradaki = _siradaki_teklif()
 	var katilabilir = ben >= 0 and ben != ihale_verileri["satici"] and oyuncular[ben]["aktif_mi"] and not oyuncular[ben]["yapay_zeka"] and not ihale_verileri["cekilenler"].has(ben)
-	teklif_butonu.disabled = not katilabilir
-	pas_butonu.disabled = not katilabilir
-	teklif_butonu.text = "Teklif Ver\n" + str(_siradaki_teklif()) + " " + pb
-	if ben >= 0 and oyuncular[ben]["hapiste_mi"]:
-		teklif_butonu.text = "Hapistesin\nKatılamazsın"
+	var onde = ben >= 0 and lider == ben
+	teklif_butonu.disabled = not katilabilir or onde or oyuncular[ben]["para"] < siradaki
+	pas_butonu.disabled = not katilabilir or onde
+	teklif_butonu.text = "Öndesin" if onde else "Teklif ver\n%d %s" % [siradaki, pb]
+	var baslik = "İlk teklif" if lider < 0 else ("Teklifin" if onde else oyuncular[lider]["isim"].replace("[", "[lb]"))
+	var bilgi = "[center][font_size=24][b][color=#8af5e1]%s  ·  %d %s[/color][/b][/font_size]\n" % [baslik, fiyat, pb]
+	if ben >= 0 and ben == ihale_verileri["satici"]:
+		bilgi += "Satış sonrası bakiye  %d %s" % [oyuncular[ben]["para"] + fiyat, pb]
+	elif katilabilir or onde:
+		var teklif = fiyat if onde else siradaki
+		var tutar = _ihale_bedeli(ben, teklif)
+		var para = oyuncular[ben]["para"]
+		if para < teklif:
+			bilgi += "Teklif için %s" % _kalan_para(para, teklif)
+		else:
+			var kart = " (İhale Kartı)" if tutar != teklif else ""
+			bilgi += "Kazanırsan %d %s ödersin%s\nBakiye  %d → %d %s" % [tutar, pb, kart, para, para - tutar, pb]
+	elif ben >= 0 and oyuncular[ben]["hapiste_mi"]:
+		bilgi += "Hapisteyken teklif veremezsin."
+	elif ihale_verileri["cekilenler"].has(ben):
+		bilgi += "İhaleden çekildin."
+	ihale_durum_yazisi.text = bilgi + "[/center]"
 
 # Teklif artışı şehrin fiyatına göre: Kars'ta 10 TL, İstanbul'da 50 TL
 func _ihale_artisi(sehir: String) -> int:
@@ -2561,14 +2641,10 @@ func _ihale_kurulumu_yap(sehir_adi, baslangic_fiyati, satici: int = -2):
 		if oyuncular[i]["aktif_mi"] and oyuncular[i]["hapiste_mi"] and i != satici:
 			ihale_verileri["cekilenler"].append(i)
 
-	if satici == -1:
-		ihale_baslik.text = "BANKA İHALESİ!"
-		ihale_mulk_bilgisi.text = "[center]Kimse almadı:\n[font_size=28][b][color=gold]" + _buyuk_ad(sehir_adi) + "[/color][/b][/font_size] (Liste fiyatı: " + str(sehirler[sehir_adi]["fiyat"]) + " " + pb + ")[/center]"
-	else:
-		ihale_baslik.text = "AÇIK ARTIRMA BAŞLADI!"
-		ihale_mulk_bilgisi.text = "[center]Satılan Mülk:\n[font_size=28][b][color=gold]" + _buyuk_ad(sehir_adi) + "[/color][/b][/font_size] (Başlangıç: [color=green]" + str(baslangic_fiyati) + " " + pb + "[/color])[/center]"
-	ihale_durum_yazisi.text = "[center][font_size=23][b][color=cyan]İlk teklif: " + str(baslangic_fiyati) + " " + pb + "[/color][/b][/font_size]\nTeklifler bekleniyor...[/center]"
-
+	ihale_baslik.text = "BANKA İHALESİ" if satici == -1 else "AÇIK ARTIRMA"
+	var fiyat = sehirler[sehir_adi]["fiyat"] if satici == -1 else baslangic_fiyati
+	var etiket = "Liste fiyatı" if satici == -1 else "Başlangıç"
+	ihale_mulk_bilgisi.text = "[center][font_size=28][b][color=gold]%s[/color][/b][/font_size]\n%s  %d %s    ·    Artış  +%d %s[/center]" % [_buyuk_ad(sehir_adi), etiket, fiyat, pb, ihale_verileri["artis"], pb]
 	ihale_suresi = 8
 	sure_yazisi.text = "Kalan Süre: 8"
 
@@ -2584,7 +2660,7 @@ func _ihale_kurulumu_yap(sehir_adi, baslangic_fiyati, satici: int = -2):
 	var tween = create_tween()
 	tween.set_trans(Tween.TRANS_BACK)
 	tween.set_ease(Tween.EASE_OUT)
-	tween.tween_property(ihale_paneli, "scale", Vector2(1, 1), 0.5)
+	tween.tween_property(ihale_paneli, "scale", Vector2(1.45, 1.45), 0.5)
 
 	ihale_aktif = true
 	# Geri sayımı sadece sunucu yürütür
@@ -2694,9 +2770,7 @@ func _ihale_pas(indeks: int):
 	if not ihale_verileri["cekilenler"].has(indeks):
 		ihale_verileri["cekilenler"].append(indeks)
 	if indeks == _yerel():
-		teklif_butonu.disabled = true
-		pas_butonu.disabled = true
-		sure_yazisi.text = "İHALEDEN\nÇEKİLDİN"
+		_ihale_butonlarini_ayarla()
 
 func _teklifi_artir(veren_indeks):
 	var onceki = ihale_verileri["kazanan_indeks"]
@@ -2704,10 +2778,7 @@ func _teklifi_artir(veren_indeks):
 	ihale_verileri["kazanan_indeks"] = veren_indeks
 	ihale_suresi = 8
 	sure_yazisi.text = "Kalan Süre: 8"
-	teklif_butonu.text = "Teklif Ver\n" + str(_siradaki_teklif()) + " " + pb
-
-	var hex_renk = oyuncular[veren_indeks]["renk"].to_html(false)
-	ihale_durum_yazisi.text = "[center][color=#" + hex_renk + "][font_size=23][b]" + oyuncular[veren_indeks]["isim"] + "[/b][/font_size][/color] teklifi [color=green][font_size=23][b]" + str(ihale_verileri["guncel_teklif"]) + " " + pb + "[/b][/font_size][/color]'ye yükseltti!\nBaşka artıran var mı?[/center]"
+	_ihale_butonlarini_ayarla()
 	# Teklifi geçilen oyuncunun telefonu kısa titrer
 	if onceki == _yerel() and onceki != veren_indeks and not oyuncular[onceki]["yapay_zeka"]:
 		_titret(80)
@@ -2728,7 +2799,7 @@ func _ihale_sonuclandir():
 		var alici = oyuncular[k]
 		var indirim_notu = ""
 		if satici_no == -1 and alici["kartlar"].has("ihale_karti"):
-			var indirimli = maxi(10, int(round(bedel * 0.8 / 10.0)) * 10)
+			var indirimli = _ihale_bedeli(k, bedel)
 			indirim_notu = "\n[color=#ffd34d]İhale Kartı: %20 indirim (" + str(bedel) + " → " + str(indirimli) + " " + pb + ")[/color]"
 			bedel = indirimli
 			alici["kartlar"].erase("ihale_karti")
@@ -2836,15 +2907,15 @@ func _tekel_kontrol(oyuncu: int, sehir: String):
 	var adlar = []
 	for g in _grup_sehirleri(sehir):
 		adlar.append(_gorunen_ad(g))
-	_bilgi_goster("TEKEL! " + oyuncular[oyuncu]["isim"] + ": " + " · ".join(PackedStringArray(adlar)) + "  (kira ×2)", 3.5, oyuncular[oyuncu]["renk"], true)
+	_bilgi_goster("TEKEL! " + oyuncular[oyuncu]["isim"] + ": " + " · ".join(PackedStringArray(adlar)) + "  (arsa ×2, katlı ×1,5)", 3.5, oyuncular[oyuncu]["renk"], true)
 	if oyuncu == _yerel() and not oyuncular[oyuncu]["yapay_zeka"]:
 		_titret(150)
 
 # Kira: seviye, tekel ve enflasyon dahil. seviye verilmezse şehrin mevcut seviyesi kullanılır
-func _kira_hesapla(sehir: String, seviye: int = -1, onizleme: int = -1) -> int:
+func _kira_hesapla(sehir: String, seviye: int = -1, onizleme: int = -1, tekel_olacak := false) -> int:
 	var f = sehirler[sehir]["fiyat"]
 	var sv = 0
-	var tekel = false
+	var tekel = tekel_olacak
 	if mülkiyet_durumu.has(sehir):
 		sv = mülkiyet_durumu[sehir]["seviye"]
 		tekel = _tekel_mi(mülkiyet_durumu[sehir]["sahip"], sehir)
@@ -2949,8 +3020,8 @@ func _insa(sehir: String):
 		_plaza_kutlamasi(harita_sirasi.find(sehir))
 	_tum_kiralari_guncelle()
 	arayuzu_guncelle()
-	var yapi = "plaza" if kat == 4 else str(kat) + ". kat"
-	_bilgi_goster(o["isim"] + ": " + _gorunen_ad(sehir) + " → " + yapi + "  (kira " + str(_kira_hesapla(sehir)) + " " + pb + ")", 2.5, o["renk"])
+	var kira = _kira_hesapla(sehir)
+	_bilgi_goster(o["isim"] + ": " + _kat_basligi(sehir, kat) + "  (net kira " + str(kira - _kira_halk_payi(sehir, kira)) + " " + pb + ")", 2.5, o["renk"])
 	_insa_arayuzunu_yenile()
 
 func _stil_kutusu(renk: Color, kose: int, kenar_rengi := Color(0, 0, 0, 0), kenar := 0) -> StyleBoxFlat:
@@ -3019,7 +3090,7 @@ func _insa_arayuzunu_kur():
 	_insa_paneli.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$Arayuz.add_child(_insa_paneli)
 	var kart = PanelContainer.new()
-	kart.custom_minimum_size = Vector2(660, 0)
+	kart.custom_minimum_size = Vector2(1240, 0)
 	var stil = _stil_kutusu(Color(0.07, 0.09, 0.13, 0.97), 18, Color(0.95, 0.6, 0.15), 3)
 	stil.content_margin_left = 28
 	stil.content_margin_right = 28
@@ -3037,19 +3108,24 @@ func _insa_arayuzunu_kur():
 	baslik.add_theme_color_override("font_color", Color(1, 0.75, 0.3))
 	v.add_child(baslik)
 	var aciklama = Label.new()
-	aciklama.text = _kelime("Tekelindeki şehirlere kat çıkabilirsin. Katlar dengeli dikilir: gruptaki en az katlı şehirden başlanır.")
+	aciklama.text = _kelime("Gruptaki en az katlı şehirden başla.\nİnşa etmek için bir satıra dokun.")
 	aciklama.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	aciklama.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	aciklama.add_theme_font_size_override("font_size", 20)
+	aciklama.add_theme_font_size_override("font_size", 28)
 	aciklama.add_theme_color_override("font_color", Color(0.75, 0.78, 0.85))
 	v.add_child(aciklama)
 	_insa_listesi = VBoxContainer.new()
 	_insa_listesi.add_theme_constant_override("separation", 8)
-	v.add_child(_insa_listesi)
+	var kaydirma = ScrollContainer.new()
+	kaydirma.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_insa_listesi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kaydirma.add_child(_insa_listesi)
+	v.add_child(kaydirma)
+	_takas_kaydirmalar.append(kaydirma)
 	var kapat = Button.new()
-	kapat.text = "TAMAM"
-	kapat.custom_minimum_size = Vector2(0, 64)
-	kapat.add_theme_font_size_override("font_size", 26)
+	kapat.text = "TAHTAYA DÖN"
+	kapat.custom_minimum_size = Vector2(0, 96)
+	kapat.add_theme_font_size_override("font_size", 30)
 	kapat.add_theme_stylebox_override("normal", _stil_kutusu(Color(0.17, 0.55, 0.13), 10))
 	kapat.add_theme_stylebox_override("hover", _stil_kutusu(Color(0.22, 0.65, 0.18), 10))
 	kapat.add_theme_stylebox_override("pressed", _stil_kutusu(Color(0.12, 0.42, 0.1), 10))
@@ -3075,7 +3151,9 @@ func _insa_arayuzunu_yenile():
 	_insa_butonu_kutusu.visible = _insa_butonu.visible or _takas_butonu.visible or _halk_butonu.visible
 
 func _insa_listesini_doldur(secenekler: Array):
+	_insa_listesi.get_parent().custom_minimum_size.y = clampi(secenekler.size(), 1, 5) * 120
 	for c in _insa_listesi.get_children():
+		_insa_listesi.remove_child(c)
 		c.queue_free()
 	if secenekler.is_empty():
 		var bos = Label.new()
@@ -3086,20 +3164,20 @@ func _insa_listesini_doldur(secenekler: Array):
 		return
 	var para = oyuncular[aktif_oyuncu_indeksi]["para"]
 	for sehir in secenekler:
-		var kat = mülkiyet_durumu[sehir]["seviye"] + 1
 		var bedel = _insa_bedeli(sehir)
-		var yapi = "Plaza" if kat == 4 else str(kat) + ". kat"
 		var b = Button.new()
-		b.text = _gorunen_ad(sehir) + "  →  " + yapi + "   ·   " + str(bedel) + " " + pb + "   (yeni kira " + str(_kira_hesapla(sehir, kat)) + " " + pb + ")"
-		b.custom_minimum_size = Vector2(0, 58)
-		b.add_theme_font_size_override("font_size", 22)
+		b.text = "%s    ·    %d %s    ·    %s\n%s" % [_kat_basligi(sehir), bedel, pb, _kalan_para(para, bedel), _kat_getirisi(sehir)]
+		b.custom_minimum_size = Vector2(0, 112)
+		b.add_theme_font_size_override("font_size", 30)
 		b.add_theme_stylebox_override("normal", _stil_kutusu(Color(1, 1, 1, 0.08), 10, sehirler[sehir]["renk"], 2))
 		b.add_theme_stylebox_override("hover", _stil_kutusu(Color(1, 1, 1, 0.16), 10, sehirler[sehir]["renk"], 2))
 		b.add_theme_stylebox_override("pressed", _stil_kutusu(Color(1, 1, 1, 0.04), 10, sehirler[sehir]["renk"], 2))
 		b.add_theme_stylebox_override("disabled", _stil_kutusu(Color(1, 1, 1, 0.03), 10, Color(1, 1, 1, 0.1), 2))
 		b.disabled = para < bedel
 		var hedef: String = sehir
-		b.pressed.connect(func(): _oyuncu_komutu("insa", [hedef]))
+		b.pressed.connect(func():
+			if not _takas_suruklendi:
+				_oyuncu_komutu("insa", [hedef]))
 		_insa_listesi.add_child(b)
 
 func _on_insa_butonu_basildi():
@@ -3248,16 +3326,19 @@ func tapu_kartini_goster(sehir_anahtari: String):
 	for g in grup:
 		if mülkiyet_durumu.has(g) and mülkiyet_durumu[g]["sahip"] == aktif_oyuncu_indeksi:
 			bende += 1
-	var grup_satiri = "Tekel olursa kira ×2"
-	if bende > 0:
-		grup_satiri = "Grup: %d/%d sende" % [bende, grup.size()]
-	var c = _kira_carpani() * _haber_carpani(sehir_anahtari)
-	detay_yazisi.text = ("Satın Alma Bedeli: %d TL\n%s\nBaşlangıç Kirası: %d TL\n1. Seviye Kira: %d TL\n2. Seviye Kira: %d TL\n3. Seviye Kira: %d TL\n4. Seviye Kira: %d TL".replace("TL", pb)) % [f, grup_satiri, int(round(sehirler[sehir_anahtari]["baslangic_kirasi"] * c)), int(round(int(f * 0.50) * c)), int(round(int(f * 1.00) * c)), int(round(int(f * 1.50) * c)), int(round(int(f * 2.00) * c))]
-
-	_tapu_tablosunu_doldur(sehir_anahtari, grup_satiri, c)
+	var tamam = _grubu_tamamlar_mi(aktif_oyuncu_indeksi, sehir_anahtari)
+	var grup_satiri = "Alırsan %d/%d  ·  Tam grupta kira artar" % [bende + 1, grup.size()]
+	if tamam:
+		grup_satiri = "Tekel dahil · Boş arsa ×2, katlı ×1,5"
+	_tapu_tablosunu_doldur(sehir_anahtari, grup_satiri, tamam)
 	karar_timer.start(15)
-
-	satin_al_butonu.disabled = not _kontrol_bende()
+	var para = oyuncular[aktif_oyuncu_indeksi]["para"]
+	tapu_karti.scale = Vector2(1.5, 1.5)
+	satin_al_butonu.add_theme_font_size_override("font_size", 18)
+	pas_gec_butonu.add_theme_font_size_override("font_size", 18)
+	satin_al_butonu.text = "Satın al\n" + _kalan_para(para, f)
+	pas_gec_butonu.text = "İhale aç\nTaban %d %s" % [_banka_ihale_baslangici(sehir_anahtari), pb]
+	satin_al_butonu.disabled = not _kontrol_bende() or para < f
 	pas_gec_butonu.disabled = not _kontrol_bende()
 	tapu_karti.show()
 
@@ -3297,8 +3378,7 @@ func _yukselt():
 		yukseltme_paneli.hide()
 		sirayi_sonraki_oyuncuya_gecir()
 		return
-	var m_s = mülkiyet_durumu[dy]["seviye"]
-	var bedel = int(sehirler[dy]["fiyat"] * [0.5, 0.75, 1.0, 1.5][m_s])
+	var bedel = _insa_bedeli(dy)
 
 	if o["para"] >= bedel:
 		o["para"] -= bedel
@@ -3450,20 +3530,43 @@ func oyun_bitti_animasyonunu_baslat(kazanan_isim: String, renk_hex: String):
 	tween.set_ease(Tween.EASE_OUT)
 	tween.tween_property(panel, "scale", Vector2(1, 1), 0.7) 
 	
-func yukseltme_panelini_goster(sehir_adi: String, seviye: int, bedel: int, yeni_kira: int):
-	var panel = $Arayuz/YukseltmePaneli
-	var yazi = $Arayuz/YukseltmePaneli/SoruYazisi 
-	
-	panel.visible = true
-	panel.scale = Vector2(0, 0) 
-	
-	yazi.text = "\n[center][font_size=23][b][color=cyan]MÜLK YÜKSELTME[/color][/b][/font_size]\n\n[color=gold]" + sehir_adi + " (Seviye " + str(seviye) + ")[/color]\nBu mülkü yükseltmek ister misin?\n\nİnşaat Bedeli: [color=red]" + str(bedel) + " " + pb + "[/color]\nYeni Kira Getirisi: [color=green]" + str(yeni_kira) + " " + pb + "[/color][/center]"
-	
+# Aynı kira, halk payı ve refah kuralları hem ücretsiz hem ücretli katlarda geçerli.
+func _kat_getirisi(s: String, ayirac := "    ·    ") -> String:
+	var kat = int(mülkiyet_durumu[s]["seviye"])
+	var eski = _kira_hesapla(s, kat)
+	var yeni = _kira_hesapla(s, kat + 1)
+	var eski_pay = _kira_halk_payi(s, eski)
+	var yeni_pay = _kira_halk_payi(s, yeni)
+	var sonuc = "Net kira  %d → %d %s" % [eski - eski_pay, yeni - yeni_pay, pb]
+	if _halk_acik():
+		var refah = _halk(s)
+		var sonra = clampi(refah + _tahsilat_refahi(s, yeni_pay, -1, kat + 1), 0, 100)
+		sonuc += ayirac + "İlk kirada refah  %d → %d" % [refah, sonra]
+		if sonra == 0:
+			sonuc += " (ayaklanma)"
+	return sonuc
+
+func _kat_basligi(s: String, kat := -1) -> String:
+	if kat < 0:
+		kat = int(mülkiyet_durumu[s]["seviye"]) + 1
+	return _gorunen_ad(s) + "  ·  " + ("Plaza" if kat == 4 else str(kat) + ". kat")
+
+func yukseltme_panelini_goster(s: String):
+	var bedel = _insa_bedeli(s)
+	var para = oyuncular[aktif_oyuncu_indeksi]["para"]
+	var t = "[center][font_size=26][b][color=gold]%s[/color][/b][/font_size]\n\n" % _kat_basligi(s)
+	t += "İnşaat bedeli  [b]%d %s[/b]\n%s\n\n" % [bedel, pb, _kalan_para(para, bedel)]
+	t += "[color=#99f5df]" + _kat_getirisi(s, "\n") + "[/color][/center]"
+	$Arayuz/YukseltmePaneli/SoruYazisi.text = t
+	evet_butonu.text = "İnşa et"
+	hayir_butonu.text = "Vazgeç"
+	yukseltme_paneli.show()
+	yukseltme_paneli.scale = Vector2.ZERO
 	var tween = create_tween()
 	tween.set_trans(Tween.TRANS_BACK)
 	tween.set_ease(Tween.EASE_OUT)
-	tween.tween_property(panel, "scale", Vector2(1, 1), 0.5)
-	
+	tween.tween_property(yukseltme_paneli, "scale", Vector2(1.65, 1.65), 0.5)
+
 func bakiye_degisim_animasyonu_oynat(oyuncu_indeksi: int, miktar: int, konseyden := false):
 	var ucan_yazi = Label.new()
 	
@@ -3508,7 +3611,7 @@ func _input(event):
 # Takas listeleri parmakla (bilgisayarda fareyle sürükleyerek ya da tekerlekle) kaydırılır.
 # Dokunuş telefonda fare olayına çevrildiği için tek yol ikisinde de çalışır.
 func _takas_kaydirma_girdisi(event):
-	if (_takas_paneli == null or not _takas_paneli.visible) and (_halk_paneli == null or not _halk_paneli.visible):
+	if (_takas_paneli == null or not _takas_paneli.visible) and (_halk_paneli == null or not _halk_paneli.visible) and (_insa_paneli == null or not _insa_paneli.visible):
 		_surukle_kaydirma = null
 		return
 	if event is InputEventMouseButton:
@@ -3999,17 +4102,14 @@ func _odul_metni() -> String:
 # ==========================================
 @onready var _tapu_tablo: RichTextLabel = $Arayuz/TapuKarti/KiraTablosu
 
-func _tapu_tablosunu_doldur(sehir: String, grup_satiri: String, c: float):
+func _tapu_tablosunu_doldur(sehir: String, grup_satiri: String, tamam: bool):
 	if _tapu_tablo == null:
 		return
 	var f = sehirler[sehir]["fiyat"]
-	var satirlar = [
-		["Boş arsa kirası", int(round(sehirler[sehir]["baslangic_kirasi"] * c))],
-		["1 kat", int(round(int(f * 0.50) * c))],
-		["2 kat", int(round(int(f * 1.00) * c))],
-		["3 kat", int(round(int(f * 1.50) * c))],
-		["Plaza", int(round(int(f * 2.00) * c))],
-	]
+	var satirlar = []
+	var adlar = ["Boş arsa kirası", "1 kat", "2 kat", "3 kat", "Plaza"]
+	for kat in range(adlar.size()):
+		satirlar.append([adlar[kat], _kira_hesapla(sehir, kat, -1, tamam)])
 	var t = "[center][font_size=17][color=#7a6a58]SATIN ALMA BEDELİ[/color][/font_size]\n[font_size=38][b]" + str(f) + " " + pb + "[/b][/font_size]\n[font_size=17][color=#7a6a58]" + grup_satiri + "[/color][/font_size][/center]\n"
 	# Tablo içeriği kadar geniş ve kartın tam ortasında
 	t += "[center][table=2]"
@@ -4266,7 +4366,7 @@ func _takas_arayuzunu_kur():
 	_takas_paneli.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$Arayuz.add_child(_takas_paneli)
 	var kart = PanelContainer.new()
-	kart.custom_minimum_size = Vector2(980, 0)
+	kart.custom_minimum_size = Vector2(1420, 0)
 	var stil = _stil_kutusu(Color(0.06, 0.08, 0.12, 0.97), 20, Color(0.55, 0.4, 0.9), 2)
 	stil.border_width_top = 8
 	stil.shadow_color = Color(0, 0, 0, 0.6)
@@ -4293,7 +4393,7 @@ func _takas_arayuzunu_kur():
 	hedef_satiri.add_theme_constant_override("separation", 10)
 	var kiminle = Label.new()
 	kiminle.text = "Kiminle:"
-	kiminle.add_theme_font_size_override("font_size", 22)
+	kiminle.add_theme_font_size_override("font_size", 29)
 	hedef_satiri.add_child(kiminle)
 	_takas_hedef_kutusu = HBoxContainer.new()
 	_takas_hedef_kutusu.add_theme_constant_override("separation", 10)
@@ -4316,7 +4416,9 @@ func _takas_arayuzunu_kur():
 	_takas_ozet = Label.new()
 	_takas_ozet.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_takas_ozet.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_takas_ozet.add_theme_font_size_override("font_size", 19)
+	_takas_ozet.custom_minimum_size.y = 84
+	_takas_ozet.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_takas_ozet.add_theme_font_size_override("font_size", 27)
 	_takas_ozet.add_theme_color_override("font_color", Color(0.75, 0.78, 0.85))
 	v.add_child(_takas_ozet)
 
@@ -4338,7 +4440,7 @@ func _takas_arayuzunu_kur():
 	_takas_gelen_paneli.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$Arayuz.add_child(_takas_gelen_paneli)
 	var gk = PanelContainer.new()
-	gk.custom_minimum_size = Vector2(640, 0)
+	gk.custom_minimum_size = Vector2(1420, 0)
 	gk.add_theme_stylebox_override("panel", stil.duplicate() as StyleBox)
 	_takas_gelen_paneli.add_child(gk)
 	var gv = VBoxContainer.new()
@@ -4354,12 +4456,12 @@ func _takas_arayuzunu_kur():
 	_takas_gelen_yazi.bbcode_enabled = true
 	_takas_gelen_yazi.fit_content = true
 	_takas_gelen_yazi.scroll_active = false
-	_takas_gelen_yazi.add_theme_font_size_override("normal_font_size", 22)
-	_takas_gelen_yazi.add_theme_font_size_override("bold_font_size", 22)
+	_takas_gelen_yazi.add_theme_font_size_override("normal_font_size", 29)
+	_takas_gelen_yazi.add_theme_font_size_override("bold_font_size", 29)
 	gv.add_child(_takas_gelen_yazi)
 	_takas_gelen_sayac = Label.new()
 	_takas_gelen_sayac.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_takas_gelen_sayac.add_theme_font_size_override("font_size", 20)
+	_takas_gelen_sayac.add_theme_font_size_override("font_size", 26)
 	_takas_gelen_sayac.add_theme_color_override("font_color", Color(1, 0.85, 0.45))
 	gv.add_child(_takas_gelen_sayac)
 	var gbutonlar = HBoxContainer.new()
@@ -4383,9 +4485,9 @@ func _takas_arayuzunu_kur():
 func _takas_butonu_yap(yazi: String, renk: Color) -> Button:
 	var b = Button.new()
 	b.text = yazi
-	b.custom_minimum_size = Vector2(240, 64)
+	b.custom_minimum_size = Vector2(360, 98)
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 24)
+	b.add_theme_font_size_override("font_size", 30)
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(c, Color.WHITE)
 	b.add_theme_color_override("font_disabled_color", Color(0.6, 0.62, 0.66))
@@ -4410,7 +4512,7 @@ func _takas_sutunu(baslik_yazisi: String, renk: Color) -> Array:
 	var b = Label.new()
 	b.text = baslik_yazisi
 	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.add_theme_font_size_override("font_size", 22)
+	b.add_theme_font_size_override("font_size", 29)
 	b.add_theme_color_override("font_color", renk)
 	v.add_child(b)
 	var kaydirma = ScrollContainer.new()
@@ -4431,7 +4533,7 @@ func _takas_sutunu(baslik_yazisi: String, renk: Color) -> Array:
 	var etiket = Label.new()
 	etiket.custom_minimum_size = Vector2(130, 0)
 	etiket.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	etiket.add_theme_font_size_override("font_size", 24)
+	etiket.add_theme_font_size_override("font_size", 30)
 	var taraf = "ver_para" if baslik_yazisi.begins_with("SEN") else "al_para"
 	for adim in [-100, -10]:
 		para_satiri.add_child(_para_butonu(taraf, adim))
@@ -4443,9 +4545,9 @@ func _takas_sutunu(baslik_yazisi: String, renk: Color) -> Array:
 func _para_butonu(taraf: String, adim: int) -> Button:
 	var b = Button.new()
 	b.text = ("+" if adim > 0 else "−") + str(abs(adim))
-	b.custom_minimum_size = Vector2(66, 48)
+	b.custom_minimum_size = Vector2(110, 90)
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_font_size_override("font_size", 27)
 	b.add_theme_stylebox_override("normal", _stil_kutusu(Color(1, 1, 1, 0.1), 10))
 	b.add_theme_stylebox_override("hover", _stil_kutusu(Color(1, 1, 1, 0.18), 10))
 	b.add_theme_stylebox_override("pressed", _stil_kutusu(Color(1, 1, 1, 0.05), 10))
@@ -4477,6 +4579,29 @@ func _on_takas_vazgec():
 	if _kontrol_bende() and _tur_basi and not hareket_ediyor and not _takas_aktif:
 		_zar_panelini_goster()
 
+# Teklif iki tarafta da kendi oyuncusunun bakış açısından okunur.
+func _tekel_sayisi(tapular: Array) -> int:
+	var sayi = 0
+	for s in tapular:
+		var grup = _grup_sehirleri(s)
+		if grup.size() > 1 and s == grup[0] and grup.all(func(g): return g in tapular):
+			sayi += 1
+	return sayi
+
+func _takas_sonucu(ben: int, rakip: int, ver: Array, al: Array, fark: int) -> String:
+	var benim = _sehirleri(ben)
+	var onun = _sehirleri(rakip)
+	var para = oyuncular[ben]["para"]
+	var once = _tekel_sayisi(benim)
+	var rakip_once = _tekel_sayisi(onun)
+	for s in ver:
+		benim.erase(s)
+		onun.append(s)
+	for s in al:
+		onun.erase(s)
+		benim.append(s)
+	return "Bakiye  %d → %d %s    ·    Tekel sayın  %d → %d    ·    Rakibin tekel sayısı  %d → %d" % [para, para + fark, pb, once, _tekel_sayisi(benim), rakip_once, _tekel_sayisi(onun)]
+
 func _takas_panelini_yenile():
 	var ben = aktif_oyuncu_indeksi
 	for c in _takas_hedef_kutusu.get_children():
@@ -4489,9 +4614,9 @@ func _takas_panelini_yenile():
 		if oyuncular[j]["hapiste_mi"]:
 			b.text += " (hapiste)"
 			b.disabled = true
-		b.custom_minimum_size = Vector2(180, 48)
+		b.custom_minimum_size = Vector2(304, 86)
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_font_size_override("font_size", 26)
 		var secili = j == _takas_hedef
 		var renk: Color = oyuncular[j]["renk"]
 		b.add_theme_stylebox_override("normal", _stil_kutusu(Color(renk.r, renk.g, renk.b, 0.45 if secili else 0.12), 10, renk, 3 if secili else 1))
@@ -4521,7 +4646,14 @@ func _takas_panelini_yenile():
 	elif _takas_secim["ver"].is_empty() and _takas_secim["al"].is_empty():
 		_takas_ozet.text = _kelime("En az bir şehir seç. Şehirler katlarıyla birlikte el değiştirir.")
 	else:
-		_takas_ozet.text = "Sen: " + _takas_metni(_takas_secim["ver"], int(_takas_secim["ver_para"])) + "   ⇄   " + oyuncular[_takas_hedef]["isim"] + ": " + _takas_metni(_takas_secim["al"], int(_takas_secim["al_para"]))
+		var ver = _takas_secim["ver"]
+		var al = _takas_secim["al"]
+		var odeme = int(_takas_secim["ver_para"])
+		var gelir = int(_takas_secim["al_para"])
+		var ozet = "Veriyorsun  %s    /    Alıyorsun  %s" % [_takas_metni(ver, odeme), _takas_metni(al, gelir)]
+		if ozet.length() > 78:
+			ozet = "Veriyorsun  %d mülk + %d %s    /    Alıyorsun  %d mülk + %d %s" % [ver.size(), odeme, pb, al.size(), gelir, pb]
+		_takas_ozet.text = ozet + "\n" + _takas_sonucu(ben, _takas_hedef, ver, al, gelir - odeme)
 	_takas_parilti_guncelle(_takas_secim["ver"] + _takas_secim["al"])
 
 func _takas_sehir_listesi(liste: VBoxContainer, sahip: int, taraf: String):
@@ -4534,7 +4666,7 @@ func _takas_sehir_listesi(liste: VBoxContainer, sahip: int, taraf: String):
 		var bos = Label.new()
 		bos.text = _kelime("Şehri yok")
 		bos.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		bos.add_theme_font_size_override("font_size", 19)
+		bos.add_theme_font_size_override("font_size", 27)
 		bos.add_theme_color_override("font_color", Color(0.6, 0.62, 0.66))
 		liste.add_child(bos)
 		return
@@ -4544,11 +4676,11 @@ func _takas_sehir_listesi(liste: VBoxContainer, sahip: int, taraf: String):
 		var b = Button.new()
 		b.toggle_mode = true
 		b.button_pressed = _takas_secim[taraf].has(s)
-		b.text = _gorunen_ad(s) + ek + "   (" + str(_mulk_degeri(s)) + " " + pb + ")"
+		b.text = _gorunen_ad(s) + ek + "   ·   Değer " + str(_mulk_degeri(s)) + " " + pb
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(0, 46)
+		b.custom_minimum_size = Vector2(0, 82)
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 19)
+		b.add_theme_font_size_override("font_size", 27)
 		var renk: Color = sehirler[s]["renk"]
 		b.add_theme_stylebox_override("normal", _stil_kutusu(Color(1, 1, 1, 0.04), 10, Color(renk.r, renk.g, renk.b, 0.6), 2))
 		b.add_theme_stylebox_override("hover", _stil_kutusu(Color(1, 1, 1, 0.1), 10, renk, 2))
@@ -4586,14 +4718,15 @@ func _on_takas_gonder():
 # --- Arayüz: gelen teklif ---
 func _takas_gelen_panelini_goster():
 	var veren = oyuncular[int(_takas["kimden"])]
-	var renk = veren["renk"].to_html(false)
+	var renk = veren["renk"].lightened(0.45).to_html(false)
 	var t = "[center][color=#" + renk + "][b]" + veren["isim"] + "[/b][/color] sana takas teklif ediyor:[/center]\n\n"
 	t += "[color=#80e69a]Sana veriyor:[/color]  [b]" + _takas_metni(_takas["ver"], int(_takas["ver_para"])) + "[/b]\n\n"
 	t += "[color=#ffbf66]Senden istiyor:[/color]  [b]" + _takas_metni(_takas["al"], int(_takas["al_para"])) + "[/b]"
-	_takas_gelen_yazi.text = t
+	var sonuc = _takas_sonucu(_takas["kime"], _takas["kimden"], _takas["al"], _takas["ver"], _takas["ver_para"] - _takas["al_para"])
+	_takas_gelen_yazi.text = t + "\n\n[center][color=#8af5e1]Kabul edersen\n[b]" + sonuc + "[/b][/color][/center]"
 	_takas_parilti_guncelle(Array(_takas["ver"]) + Array(_takas["al"]))
-	_takas_sayacini_guncelle()
 	_takas_gelen_paneli.show()
+	_takas_sayacini_guncelle()
 	_takas_one_al(_takas_gelen_paneli)
 
 func _takas_cevap_ver(kabul: bool):
@@ -4845,10 +4978,12 @@ func _refah_kaybi(s: String, miktar: int, onizleme := -1) -> int:
 	return roundi(miktar * [1.0, 0.6, 2.0][n])
 
 # Önizleme ve gerçek tahsilat aynı katsayıları ve yuvarlamayı kullanır.
-func _tahsilat_refahi(s: String, pay: int, n := -1) -> int:
+func _tahsilat_refahi(s: String, pay: int, n := -1, kat := -1) -> int:
 	if pay > 0:
 		return int(_hp("anlasma_artis", 5))
-	var dusus = int(_hp("kira_dusus", 5)) + int(_hp("kat_dusus", 5)) * int(mülkiyet_durumu[s]["seviye"])
+	if kat < 0:
+		kat = int(mülkiyet_durumu[s]["seviye"])
+	var dusus = int(_hp("kira_dusus", 5)) + int(_hp("kat_dusus", 5)) * kat
 	if bool(mülkiyet_durumu[s].get("ihanet", false)):
 		dusus *= int(_hp("ihanet_kira_carpani", 2))
 	return -_refah_kaybi(s, dusus, n)

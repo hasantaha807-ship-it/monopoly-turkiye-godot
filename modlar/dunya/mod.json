@@ -39,8 +39,8 @@
   {"id": "Ingiltere", "tur": "sehir", "ad": "İngiltere", "alt": "Big Ben", "kod": "GBR", "fiyat": 500, "kira": 120, "renk": [0.2, 0.4, 0.8], "gorsel": "res://modlar/dunya/kartlar/ingiltere.png"}
  ],
  "kartlar": {
-  "dogum_gunu": {"baslik": "DOĞUM GÜNÜ HEDİYESİ", "tur": "oyuncu", "metin": "Bugün senin doğum günün! İstediğin bir oyuncu sana [b]100 $[/b] hediye eder.", "kisa": "DOĞUM GÜNÜ"},
-  "borc_senedi": {"baslik": "IMF KREDİSİ", "tur": "oyuncu", "metin": "İstediğin bir oyuncudan [b]150 $[/b] kredi al. Karşılığında o oyuncu, senin bir sonraki turuna kadar ülkelerinde kira ödemez.", "kisa": "IMF KREDİSİ"},
+  "dogum_gunu": {"baslik": "DOĞUM GÜNÜ HEDİYESİ", "tur": "oyuncu", "metin": "Bugün senin doğum günün! Seçtiğin oyuncu sana en fazla [b]100 $[/b] hediye eder.", "kisa": "DOĞUM GÜNÜ"},
+  "borc_senedi": {"baslik": "IMF KREDİSİ", "tur": "oyuncu", "metin": "Seçtiğin oyuncudan en fazla [b]150 $[/b] kredi al. Karşılığında o oyuncu, senin bir sonraki turuna kadar ülkelerinde kira ödemez.", "kisa": "IMF KREDİSİ"},
   "hayirsever": {"baslik": "YARDIM KAMPANYASI", "tur": "oyuncu", "metin": "İstediğin bir oyuncuya [b]100 $[/b] bağışla. İyilik karşılıksız kalmaz: eline bir [b]Kira Kalkanı[/b] kartı geçer.", "kisa": "YARDIM KAMPANYASI"},
   "yer_degistirme": {"baslik": "YANLIŞ UÇAK", "tur": "oyuncu", "metin": "Havalimanında biletler karıştı! İstediğin bir oyuncuyla arabanın yerini değiştir. Kimse kira ödemez, sadece arabalar yer değiştirir.", "kisa": "YANLIŞ UÇAK"},
   "komsu_pazarligi": {"baslik": "ŞİRKET SATIN ALMA", "tur": "sehir", "metin": "Başka bir oyuncunun katsız bir ülkesini liste fiyatından satın alabilirsin; satmayı reddedemez. Tekel grubundaki ülkeler alınamaz.", "kisa": "ŞİRKET SATIN ALMA"},
