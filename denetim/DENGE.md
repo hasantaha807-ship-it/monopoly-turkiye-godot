@@ -58,3 +58,27 @@ Bu örneklemde kazanma veya ayaklanma açısından bir iyileşme görülmedi. Mo
 Sıralama toplam servete göre hesaplanır. Son sırada eşitlik varsa geri dönüş sayımına alınmaz. İki modda da satışla bozulan tekeller azaldı. Dünya'da geri dönüş artarken zorunlu satış da arttı. Türkiye'de süre sınırına ulaşan maçlar arttı. Bu veriler genel bir kazanma avantajı veya kalıcı denge iyileşmesi kanıtlamıyor.
 
 Model Test 1'in alım, inşaat ve ilk mülkü satma kararlarını Test 2 ile karşılaştırır. Dört oyuncu standart profil, Ekrem, Tülay ve Kemal. Tek zar, on turda %20 enflasyon ve borç satışında banka tabanı kullanılır. Dünya'da tur sonunda refahı tükenen mülkler boşa çıkar. Canlı ihale, şans kartları, hapis, ekstra zar, takas, konsey, anlaşma ve haber akışı modellenmez. Gerçek karar işlevlerinin ayrı senaryoları için `denetim/bot_test.gd` çalıştırılır.
+
+## v3.5 Test 2 · gerçek oyun sahnesi
+
+Godot 4.7.1 ile c27984c sürümünde her maç ayrı süreçte node_2d.tscn kullanır. mac_gozlem.gd, node_2d.gd sınıfını genişletir. İlk koltuğu da bot yapar ve normal oyun akışını çağırarak sayaç tutar. Python yalnız süreçleri ve raporu yönetir. Maçta kurallar, para ve zar sonuçları dışarıdan verilmez. Başlangıçtaki rastgele sayı tohumu sabittir. Bot kararları değişince rastgele sayıların tüketim sırası da değişebileceğinden aynı tohum birebir aynı zarları garanti etmez.
+
+Proje kökünde Godot komutu PATH üzerinde değilse --godot ile yürütülebilir dosyanın yolunu ver. Her çıktı için yeni bir dosya adı gerekir.
+
+```sh
+python denetim/gercek_mac.py --seed 35001 --count 5 --out ../a.jsonl
+python denetim/gercek_mac.py --seed 35006 --fps 60 --out ../b.jsonl
+python denetim/gercek_mac.py --seed 35007 --count 4 --out ../c.jsonl
+godot --headless --fixed-fps 30 --quit-after 1200 --script res://denetim/nadir_konsey.gd
+```
+
+Her tohumda dört koltuk rotasyonu ve iki mod kullanılır. 72 maç 12, sekiz maç 60 sabit FPS ile görüntüsüz çalıştı. 200 tur sınırı, aynı oyuncu sırasında 180 saniye oyun içi bekleme ve süreç başına 150 saniye gerçek süre sınırı var. Sınıra ulaşan maçlar galibiyet sayılmaz. Gözlemci oyun sonu paneli ve tek aktif oyuncu koşulunu arar. Çevrimiçi ağ, insan tercihleri, dokunmatik kontroller ve gerçek cihaz performansı bu ölçümün dışında.
+
+| Mod | Biten | Ortalama tamamlanan tur | Standart | Ekrem | Tülay | Kemal | Kabul / teklif | 12. tur sonuncusunun galibiyeti |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Türkiye | 40 | 37,225 | 10 | 14 | 10 | 6 | 19 / 214 | 1 / 39 |
+| Dünya | 40 | 40,25 | 9 | 17 | 8 | 6 | 21 / 194 | 1 / 40 |
+
+Tüm maçlar kazananla tamamlandı. 12. turda toplam servetle tek sonuncu belirlenemeyen maç geri dönüş paydasına girmez. Bu küçük örneklemde Ekrem'in 31 galibiyeti ve tekliflerin %9,8 kabul oranı daha büyük bir seride incelenmeli. Önceki basitleştirilmiş koşularla doğrudan karşılaştırma yapılmamalı.
+
+Her modda 24 farklı kart çekildi. Toplam 10.714 hareket, 2.030 ihale sonucu, 1.420 kart çekimi ve 40 uygulanan takas kaydedildi. Dünya'da 310 konsey oylamasında 11 farklı konu, üç ayaklanma ve bir ihanet görüldü. Barış Zirvesi doğal olarak çıkmadı. Ayrı test, Barış Zirvesi ve Halk Referandumu için uygunluk, her iki çoğunluk ve eşitlik sonucunu altı senaryoda denetler. Bu altı senaryo tabloda yoktur. Bir kartın çekilmesi bütün seçimlerinin denendiği anlamına gelmez.
