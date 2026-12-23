@@ -1,5 +1,8 @@
 extends Node2D
 
+# Eğitimde sırayı ve karar sürelerini ders yönetir.
+var egitim := false
+
 # --- ARAYÜZ BAĞLANTILARI ---
 @onready var tapu_karti = $Arayuz/TapuKarti
 @onready var renk_bandi = $Arayuz/TapuKarti/RenkBandi
@@ -689,7 +692,7 @@ func _bot_hapis_karari():
 
 # --- KISA BİLGİ YAZISI (ekranın üstünde) ---
 func _bilgi_goster(metin: String, sure := 4.0, renk := Color(1, 0.82, 0.3), oncelikli := false):
-	if _bilgi_etiketi == null:
+	if egitim or _bilgi_etiketi == null:
 		return
 	# Ekranda önemli bir mesaj varsa yenisi sıraya girer (en fazla 3); yoksa hemen gösterilir
 	if _bilgi_kutusu.visible and _bilgi_sayaci > 0 and (_bilgi_oncelikli or not _bilgi_kuyrugu.is_empty()):
@@ -767,8 +770,8 @@ func _para_sesini_tek_cal():
 		para_sesi_player.play(0)
 
 func _ready():
-	online = Ag.online and Ag.oyun_basladi
-	_modu_yukle(str(Ag.oyun_ayarlari.get("mod", ModTanimi.VARSAYILAN)))
+	online = not egitim and Ag.online and Ag.oyun_basladi
+	_modu_yukle("dunya" if egitim else str(Ag.oyun_ayarlari.get("mod", ModTanimi.VARSAYILAN)))
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	tapu_karti.hide()
 	bildirim_paneli.hide()
@@ -816,7 +819,7 @@ func _ready():
 
 	# Renk grupları, enflasyon ayarı ve yeni arayüz parçaları
 	_gruplari_hazirla()
-	var enf_modu = int(Ag.oyun_ayarlari.get("enflasyon", 1))
+	var enf_modu = 1 if egitim else int(Ag.oyun_ayarlari.get("enflasyon", 1))
 	if enf_modu == 0:
 		enf_aralik = 0
 	elif enf_modu == 2:
@@ -926,7 +929,14 @@ func _ready():
 	piyonlarin_konumlarini_duzenle()
 	_tum_kiralari_guncelle()
 	_gostergeyi_guncelle()
-	if online:
+	if egitim:
+		set_process_input(false)
+		set_process(false)
+		_tur_basi = true
+		_salla_ipucu_gosterildi = true
+		ayarlar_butonu.hide()
+		_tepki_butonu.hide()
+	elif online:
 		_cevrimici_hazirla()
 	else:
 		siradaki_turu_baslat()
@@ -969,6 +979,7 @@ func arayuzu_guncelle():
 		bakiye_etiketi.text = bakiye_metni
 
 func sirayi_sonraki_oyuncuya_gecir():
+	if egitim: return
 	var onceki = aktif_oyuncu_indeksi
 	# Borca girip mülk satarak ayakta kalan oyuncu
 	if _borca_dusenler.has(onceki):
@@ -2835,7 +2846,7 @@ func _ihale_sonuclandir():
 	_tum_kiralari_guncelle()
 	arayuzu_guncelle()
 	# Bekleme sunucuda tutulur ki herkes aynı anda devam etsin
-	if _yetkili():
+	if not egitim and _yetkili():
 		_gecikmeli(3.0 if k != -1 else 1.5, "ihale_kapat")
 
 func _ihale_kapat():
@@ -5822,7 +5833,7 @@ func _sonucu_goster(sol: int, sag: int):
 		arayuzu_guncelle()
 	_duyuru_sesi("muhur")
 	konsey.sonuc(sol, sag, kazanan, _konsey_farklari.get(_yerel(), 0))
-	if _yetkili():
+	if not egitim and _yetkili():
 		await get_tree().create_timer(3.0).timeout
 		if konsey != null:
 			_komut("devam_k")

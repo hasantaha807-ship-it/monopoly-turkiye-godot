@@ -43,6 +43,30 @@ func _ready():
 	v_box_container.move_child(online_butonu, basla_butonu.get_index() + 1)
 	online_butonu.pressed.connect(func(): get_tree().change_scene_to_file("res://lobi.tscn"))
 
+	var ogren = online_butonu.duplicate(0)
+	ogren.name = "Ogren"
+	ogren.text = "OYNAMAYI ÖĞREN"
+	v_box_container.add_child(ogren)
+	v_box_container.move_child(ogren, 2)
+	# Telefon için başlık ve dört büyük dokunma alanı tahtanın ortasında.
+	$ArkaPlan/OyunIsmi.global_position.y = 218
+	v_box_container.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	v_box_container.position = Vector2(662,366)
+	v_box_container.size = Vector2(596,440)
+	for b in v_box_container.get_children():
+		if b is Button:
+			b.custom_minimum_size = Vector2(596, 103)
+			b.add_theme_font_size_override("font_size", 38)
+			var renk = Color("116957") if b == ogren else Color("265d18")
+			if b == cikis_butonu: renk = Color("283b51")
+			for hal in ["normal","hover","pressed"]:
+				var st = StyleBoxFlat.new()
+				st.set_corner_radius_all(19)
+				st.bg_color = renk.lightened(0.09) if hal == "hover" else (renk.darkened(0.16) if hal == "pressed" else renk)
+				b.add_theme_stylebox_override(hal,st)
+	var ders = preload("res://egitim.gd").new()
+	add_child(ders)
+	ogren.pressed.connect(ders.liste)
 	# Çevrimiçi oyundan bir hata ile dönüldüyse mesajı göster
 	if Ag.son_mesaj != "":
 		var mesaj = Label.new()
