@@ -139,17 +139,18 @@ func liste():
 	yeni(0.78)
 	var p = kutu(230,80,1460,920)
 	yaz(p,"OYNAMAYI ÖĞREN",34,52,ALTIN)
-	yaz(p,"Her adım ayrı bir senaryo. Kaldığın yer kaydedilir.",120,33,Color("bed3e3"))
+	yaz(p,"İstediğin kadar tekrar oyna. Tamamladığın adımlar kayıtlı kalır.",120,33,Color("bed3e3"))
 	for n in 4:
 		var a = siradaki(n)
-		var durum = "Başla" if a == 0 else ("Devam  %d/4" % (a+1) if a < 4 else "Bitti  ·  Tekrarla")
+		var durum = "Başla" if a == 0 else ("Devam  %d/4" % (a+1) if a < 4 else "Tamamlandı  ·  Tekrar oyna")
 		var x = 48 + (n%2)*693
 		var y = 209 + floori(n/2.0)*278
 		var b = tus(p,"",x,y,670,253,YESIL if a < 4 and a > 0 else MAVI,basla.bind(n,a%4))
 		yaz(b,"%02d    %s" % [n+1,AD[n]],27,43)
 		yaz(b,OZET[n],103,32,Color("d9e8fa"))
 		yaz(b,durum+"   ›",174,34,MINT)
-	tus(p,"Ana menü",490,783,480,102,YESIL,kapat)
+	tus(p,"Ana menü",48,783,670,102,MAVI,kapat)
+	tus(p,"Baştan oyna",741,783,670,102,YESIL,basla.bind(0,0))
 
 func basla(n,a):
 	tahtayi_kaldir()
@@ -208,20 +209,17 @@ func kart(baslik,metin,notum,secimler):
 func sonuc(baslik,metin,notum):
 	kayit.set_value("bolum"+str(bolum),str(adim),true)
 	var kaydedildi = sakla()
-	var bitti = true
+	var bitti = bolum == SAYI.size()-1 and adim == SAYI[bolum]-1
 	for n in 4:
 		if siradaki(n) < SAYI[n]: bitti = false
-	var bilgi = "Dört bölümü de tamamladın. İlk Dünya maçına hazırsın!" if bitti else "İlerlemen kaydedildi. İstersen aynı kararı tekrar deneyebilirsin."
+	var bilgi = "Dört bölümü de tamamladın. Bölümlerden tekrar oynayabilirsin." if bitti else "İlerlemen kaydedildi. İstersen aynı kararı tekrar deneyebilirsin."
 	cerceve(bilgi if kaydedildi else "İlerleme yalnızca bu oturumda saklanabildi.")
 	ders_sonucu = true
 	hedefler[1].hide()
 	var son = adim == 3
 	var devam = "Bölümler" if son and bolum == 3 else ("Sonraki bölüm" if son else "Devam et")
 	var ileri = liste if son and bolum == 3 else basla.bind(bolum+int(son),(adim+1)%4)
-	if bitti:
-		devam = "Ana menü"
-		ileri = kapat
-	elif son and siradaki(bolum) < 4:
+	if son and siradaki(bolum) < 4:
 		devam = "Eksikleri bitir"
 		ileri = basla.bind(bolum,siradaki(bolum))
 	kart(baslik,metin,notum,[[devam,ileri],["Tekrar dene",basla.bind(bolum,adim)]])

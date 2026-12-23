@@ -45,7 +45,7 @@ func run():
 	d.kapat()
 	await create_timer(0.18).timeout
 	await tik(menu.get_node("VBoxContainer/Ogren"))
-	assert(d.hedefler.size()==5)
+	assert(d.hedefler.size()==6)
 
 	await tik(d.hedefler[0])
 	await create_timer(0.23).timeout
@@ -54,36 +54,46 @@ func run():
 	await tik(d.hedefler[0])
 	assert(root.get_node("Global").oyuncu_sayisi == eski)
 	await tik(d.hedefler[0])
-	for n in 4:
-		for a in 4:
-			print(n,"-",a)
-			assert(d.bolum==n and d.adim==a)
-			await create_timer(0.68 if n==1 and a==2 else 0.28).timeout
-			yerlesim()
-			if n==0 and a==1:
-				await tik(d.hedefler[3])
-				assert(d.siradaki(0)==1 and d.g.oyuncular[0].para==1700)
-			if d.g.bildirim_paneli.visible:
-				var tur = d.g._gosterge.get_parent()
-				assert(tur.get_index() < d.g.bildirim_paneli.get_index())
-				assert(tur.get_global_rect().end.x < d.g.bildirim_paneli.get_global_rect().position.x)
-			if n==3 and a==1:
-				await tik(d.hedefler[2])
-				assert(d.siradaki(3)==1)
-
-			if n==1 and a==1 or n==2 and a<=1:
-				await tik(d.hedefler[4 if a==1 and n==2 else 2])
-				await create_timer(0.33).timeout
+	for tekrar in [false,true]:
+		if tekrar:
+			d.kayit.clear()
+			assert(d.kayit.load(d.dosya)==OK)
+			await tik(d.hedefler[5])
+		for n in 4:
+			for a in 4:
+				print(n,"-",a)
+				assert(d.bolum==n and d.adim==a)
+				await create_timer(0.68 if n==1 and a==2 else 0.28).timeout
 				yerlesim()
+				if n==0 and a==1:
+					await tik(d.hedefler[3])
+					assert(d.siradaki(0)==(4 if tekrar else 1) and d.g.oyuncular[0].para==1700)
+				if d.g.bildirim_paneli.visible:
+					var tur = d.g._gosterge.get_parent()
+					assert(tur.get_index() < d.g.bildirim_paneli.get_index())
+					assert(tur.get_global_rect().end.x < d.g.bildirim_paneli.get_global_rect().position.x)
+				if n==3 and a==1:
+					await tik(d.hedefler[2])
+					assert(d.siradaki(3)==(4 if tekrar else 1))
 
-			await tik(d.hedefler[-1 if n==2 and a==1 or n==3 and a in [1,3] else 2])
-			await create_timer(2.6 if a==0 and n==0 else 0.1).timeout
+				if n==1 and a==1 or n==2 and a<=1:
+					await tik(d.hedefler[4 if a==1 and n==2 else 2])
+					await create_timer(0.33).timeout
+					yerlesim()
 
-			assert(d.siradaki(n)==a+1)
-			yerlesim()
-			var kart = d.hedefler[2].get_parent()
-			assert(kart.get_rect().get_center().is_equal_approx(d.ekran.size/2))
-			await tik(d.hedefler[2])
+				await tik(d.hedefler[-1 if n==2 and a==1 or n==3 and a in [1,3] else 2])
+				await create_timer(2.6 if a==0 and n==0 else 0.1).timeout
+
+				assert(d.siradaki(n)==(4 if tekrar else a+1))
+				yerlesim()
+				var kart = d.hedefler[2].get_parent()
+				assert(kart.get_rect().get_center().is_equal_approx(d.ekran.size/2))
+				await tik(d.hedefler[2])
+		assert(d.hedefler.size()==6 and not is_instance_valid(d.g))
+	await tik(d.hedefler[2])
+	assert(d.bolum==2 and d.adim==0)
+	await tik(d.hedefler[0])
+	await tik(d.hedefler[4])
 	assert(not is_instance_valid(d.g))
 	assert(root.get_node("Global").oyuncu_sayisi == eski)
 	var cf = ConfigFile.new()
