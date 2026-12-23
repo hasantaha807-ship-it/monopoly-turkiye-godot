@@ -247,9 +247,9 @@ var _borca_dusenler := {}           # borca girip mülk satan oyuncular ("Son An
 const VARSAYILAN_KISILIK := {"alim_yedek": 0, "ihale": 1.0, "ihale_yedek": 100, "insa_yedek": 200, "insa_kat": 2, "yukselt_yedek": 0, "ekstra": 30, "ekstra_para": 800, "kefalet": 300, "tepki": 35, "takas": 20, "takas_esik": 1.15, "halk_esik": 40, "ihanet": 0}
 const BOT_KISILIKLERI := {
 	# Her şeyi alır, ihalede coşar, parasını tuğlaya gömer
-	"Emlakçı Ekrem": {"risk_yedegi": 0.9, "tekel_teklifi": 1.75, "alim_yedek": 0, "ihale": 1.3, "ihale_yedek": 50, "insa_yedek": 150, "insa_kat": 3, "yukselt_yedek": 0, "ekstra": 20, "ekstra_para": 600, "kefalet": 300, "tepki": 50, "takas": 40, "takas_esik": 1.05, "halk_esik": 30, "ihanet": 0},
+	"Emlakçı Ekrem": {"risk_yedegi": 0.9, "tekel_teklifi": 1.55, "alim_yedek": 0, "ihale": 1.18, "ihale_yedek": 50, "insa_yedek": 150, "insa_kat": 3, "yukselt_yedek": 0, "ekstra": 20, "ekstra_para": 600, "kefalet": 300, "tepki": 50, "takas": 28, "takas_esik": 1.05, "halk_esik": 30, "ihanet": 0},
 	# Kenara para koyar, ihalede ucuzcudur, hapiste beklemeyi kefalete tercih eder
-	"Temkinli Tülay": {"risk_yedegi": 1.5, "tekel_teklifi": 1.25, "alim_yedek": 350, "ihale": 0.85, "ihale_yedek": 250, "insa_yedek": 500, "insa_kat": 1, "yukselt_yedek": 400, "ekstra": 0, "ekstra_para": 99999, "kefalet": 900, "tepki": 25, "takas": 10, "takas_esik": 1.25, "halk_esik": 50, "ihanet": 0},
+	"Temkinli Tülay": {"risk_yedegi": 1.5, "tekel_teklifi": 1.4, "alim_yedek": 350, "ihale": 0.98, "ihale_yedek": 250, "insa_yedek": 350, "insa_kat": 1, "yukselt_yedek": 400, "ekstra": 0, "ekstra_para": 99999, "kefalet": 900, "tepki": 25, "takas": 10, "takas_esik": 1.25, "halk_esik": 50, "ihanet": 0},
 	# Ekstra zara bayılır, riskten korkmaz
 	"Kumarbaz Kemal": {"risk_yedegi": 0.6, "tekel_teklifi": 1.5, "alim_yedek": 0, "ihale": 1.1, "ihale_yedek": 100, "insa_yedek": 150, "insa_kat": 2, "yukselt_yedek": 100, "ekstra": 70, "ekstra_para": 400, "kefalet": 300, "tepki": 70, "takas": 25, "takas_esik": 1.0, "halk_esik": 30, "ihanet": 50},
 }
@@ -663,13 +663,26 @@ func _bot_devral(i: int):
 func _bot_kira_riski(i: int) -> int:
 	var toplam = 0
 	for adim in range(1, 7):
-		var s = harita_sirasi[(oyuncular[i].konum + adim) % harita_sirasi.size()]
-		if not mülkiyet_durumu.has(s): continue
-		var sahip = mülkiyet_durumu[s].sahip
-		if sahip == i or _kira_muaf_mi(i, sahip): continue
-		var kira = _kira_hesapla(s)
-		toplam += roundi(kira * 0.5) if oyuncular[sahip].hapiste_mi else kira
+		toplam += _bot_inis_kirasi(i, adim)
 	return mini(450, ceili(toplam / 6.0 * float(_kisilik(i).get("risk_yedegi", 1.0))))
+
+func _bot_inis_kirasi(i: int, adim: int) -> int:
+	var s = harita_sirasi[(oyuncular[i].konum + adim) % harita_sirasi.size()]
+	if not mülkiyet_durumu.has(s): return 0
+	var sahip = mülkiyet_durumu[s].sahip
+	if sahip == i or _kira_muaf_mi(i, sahip): return 0
+	var kira = _kira_hesapla(s)
+	return roundi(kira * 0.5) if oyuncular[sahip].hapiste_mi else kira
+
+# 1d6 ile 1d6 + 1d3 için olası 18 sonucun kira ve başlangıç geliri farkı.
+func _bot_ekstra_farki(i: int) -> float:
+	var fark = 0
+	for adim in range(1, 10):
+		var agirlik = mini(3, mini(adim - 1, 10 - adim)) - (3 if adim <= 6 else 0)
+		if agirlik == 0: continue
+		var maas = tur_maasi if oyuncular[i].konum + adim >= harita_sirasi.size() else 0
+		fark += agirlik * (maas - _bot_inis_kirasi(i, adim))
+	return fark / 18.0
 
 func _bot_alir_mi(i: int, sehir: String) -> bool:
 	var kalan = oyuncular[i].para - sehirler[sehir].fiyat
@@ -1231,8 +1244,12 @@ func ai_hamle_yap():
 	var ekstra_zar_kullan = false
 
 	if not o_oyuncu["hapiste_mi"] and o_oyuncu["para"] > int(kisilik["ekstra_para"]):
-		if randi() % 100 < int(kisilik["ekstra"]):
-			ekstra_zar_kullan = true
+		# Avantajı yoksa bile risk seven bot bazen hızlanmayı seçer.
+		var fark = _bot_ekstra_farki(aktif_oyuncu_indeksi)
+		var sans = int(kisilik.ekstra)
+		if fark < 0: sans = 0
+		elif fark < 100: sans = roundi(sans * (0.3 + 0.7 * fark / 100.0))
+		ekstra_zar_kullan = randi() % 100 < sans
 	if not o_oyuncu["hapiste_mi"] and o_oyuncu["kartlar"].has("cift_zar"):
 		ekstra_zar_kullan = true
 
@@ -2778,7 +2795,8 @@ func _ihale_kurulumu_yap(sehir_adi, baslangic_fiyati, satici: int = -2):
 	tween.tween_property(ihale_paneli, "scale", Vector2(1.35, 1.35), 0.5)
 
 	ihale_aktif = true
-	# Geri sayımı sadece sunucu yürütür
+	# Yalnızca ihale açılınca başlat. Tam sıfırda is_stopped() doğru
+	# dönebilir, _process içinden yeniden başlatmak timeout sinyalini yutar.
 	if _yetkili():
 		ihale_timer.one_shot = false
 		ihale_timer.start(1.0)
@@ -3906,14 +3924,6 @@ func _process(delta):
 	if tapu_karti.visible and not karar_timer.is_stopped():
 		sayac_etiketi.text = str(int(ceil(karar_timer.time_left)))
 
-	# 2. İHALE (AÇIK ARTIRMA) SÜRESİ GÜVENCESİ
-	# İhale paneli açıksa ve saniye göstergede güncellenmiyorsa,
-	# timer'ın aralıksız (one_shot = false) çalıştığından emin olmak için kodu _ready içine eklemene gerek kalmadan
-	# doğrudan Timer'ın ayarını kod üzerinden garantiye alabiliriz:
-	if _yetkili() and ihale_paneli.visible and ihale_timer.is_stopped() and ihale_suresi > 0 and ihale_aktif:
-		ihale_timer.one_shot = false
-		ihale_timer.start(1.0)
-
 
 # ==========================================
 # v2.3 — HIZLI TEPKİLER
@@ -4429,7 +4439,11 @@ func _bot_sehir_degeri(bot: int, s: String, t: Dictionary) -> float:
 	if aliyor and bende == grup.size(): return deger * 1.8
 	if not aliyor:
 		if _tekel_mi(bot, s): return deger * 4.0
-		if onda == grup.size(): return deger * 1.7
+		if onda == grup.size():
+			# Tekeli rakibe bırakmak pahalı. Nakit sıkışıklığında satıcı
+			# ancak teklif gerçekten para getiriyorsa daha az prim ister.
+			var dar = oyuncular[bot].para < maxi(250, _bot_kira_riski(bot))
+			return deger * (1.35 if dar and t.get("ver_para",0) > t.get("al_para",0) else 1.6)
 	return deger
 
 func _bot_takas_karari(bot: int, t: Dictionary) -> bool:
@@ -4444,6 +4458,13 @@ func _bot_takas_karari(bot: int, t: Dictionary) -> bool:
 	if verilen <= 0.0:
 		return alinan > 0.0
 	return alinan >= verilen * float(_kisilik(bot)["takas_esik"])
+
+func _bot_tekel_bedeli(i: int, s: String) -> int:
+	var katsayi = float(_kisilik(i).get("tekel_teklifi", 1.5))
+	# İkinci teklif farklı olsun. Tekel değerinin üzerine çıkma.
+	if _bot_takas_redleri.get(str(i) + ":" + s, 0) > 0:
+		katsayi = minf(1.8, katsayi + 0.2)
+	return roundi(_mulk_degeri(s) * katsayi / 10.0) * 10
 
 # Bot: grubunda tek eksik şehir başka bir oyuncudaysa para teklif eder
 func _bot_takas_dene(bot: int) -> bool:
@@ -4477,7 +4498,7 @@ func _bot_takas_dene(bot: int) -> bool:
 	var puan = 0.0
 	for hedef in adaylar:
 		var sahibi = int(mülkiyet_durumu[hedef].sahip)
-		var teklif = roundi(_mulk_degeri(hedef) * float(k.get("tekel_teklifi", 1.5)) / 10.0) * 10
+		var teklif = _bot_tekel_bedeli(bot, hedef)
 		if teklif > butce: continue
 		var a = [bot, sahibi, [], teklif, [hedef], 0]
 		if not _takas_teklifi_gecerli(a): continue

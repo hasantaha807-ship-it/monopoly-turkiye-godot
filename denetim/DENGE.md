@@ -82,3 +82,25 @@ Her tohumda dört koltuk rotasyonu ve iki mod kullanılır. 72 maç 12, sekiz ma
 Tüm maçlar kazananla tamamlandı. 12. turda toplam servetle tek sonuncu belirlenemeyen maç geri dönüş paydasına girmez. Bu küçük örneklemde Ekrem'in 31 galibiyeti ve tekliflerin %9,8 kabul oranı daha büyük bir seride incelenmeli. Önceki basitleştirilmiş koşularla doğrudan karşılaştırma yapılmamalı.
 
 Her modda 24 farklı kart çekildi. Toplam 10.714 hareket, 2.030 ihale sonucu, 1.420 kart çekimi ve 40 uygulanan takas kaydedildi. Dünya'da 310 konsey oylamasında 11 farklı konu, üç ayaklanma ve bir ihanet görüldü. Barış Zirvesi doğal olarak çıkmadı. Ayrı test, Barış Zirvesi ve Halk Referandumu için uygunluk, her iki çoğunluk ve eşitlik sonucunu altı senaryoda denetler. Bu altı senaryo tabloda yoktur. Bir kartın çekilmesi bütün seçimlerinin denendiği anlamına gelmez.
+
+## v3.5 Test 2 ve Test 3 · 1.000 eşleştirilmiş başlangıç
+
+Godot 4.7.1, 12 sabit FPS, 200 tur sınırı, 36000–36124 tohumları, dört koltuk rotasyonu, Türkiye ve Dünya. A serisinde 7634278 oyun kodu ve yeni gözlem sayaçları kullanıldı. B serisi Test 3. Her iki seride 1.000 maç da bitti. Maçlar ayrı süreçlerde yürütüldü. 8 FPS ön denemesi dahil edilmedi. Bu hızda ihale sayacı zaman aşımını işleyemiyordu. Test 3'te kare başına yeniden başlatma kaldırıldı. denetim/ihale_saat.gd testi 8, 12, 16 ve 60 FPS'de geçti.
+
+Her sürümü kendi kaynak dizininde çalıştır. B için çıktı adını B.jsonl yap. A için aynı ayrıntılı sayaçları almak üzere Test 3'ün denetim/mac_gozlem.gd dosyasını kullan.
+
+```sh
+python denetim/gercek_mac.py --seed 36000 --count 125 --fps 12 --limit 200 --workers 7 --out ../A.jsonl
+python denetim/karsilastir.py ../A.jsonl ../B.jsonl ../rapor
+```
+
+| Mod | Seri | Standart | Ekrem | Tülay | Kemal | Takas kabul / teklif | 12. tur sonuncusu kazandı |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Türkiye | A | 137 | 187 | 97 | 79 | 186 / 2391 | 19 |
+| Türkiye | B | 132 | 148 | 96 | 124 | 554 / 2503 | 28 |
+| Dünya | A | 128 | 196 | 94 | 82 | 234 / 2606 | 32 |
+| Dünya | B | 151 | 138 | 89 | 122 | 547 / 2731 | 37 |
+
+A serisinde 420 kabulün tümü Ekrem'in Kemal'e yaptığı tekliflerdi. B'de teklif veren dört profil de anlaşma yaptı. Retten sonra botlar fiyat yükseltebiliyor ve satıcı nakit sıkışıklığını dikkate alıyor. Ekrem'in ihale ve teklif iştahı azaltıldı, Tülay'ın ihale ve inşaat bütçesi artırıldı. Ücretli ekstra zar tercihi 18 olasılığın kira ve başlangıç geliri farkına bağlı. Kartla ücretsiz kullanım korundu.
+
+Ortalama 37,16 → 36,73 tam tur, medyan iki seride de 36. Son sıradan galibiyet 51/998 → 65/999. Borç ihaleleri 20.536 → 21.396. Takas ve galibiyet dağılımı iyileşse de Tülay'ın kazanma oranında belirgin iyileşme yok. Değişiklikler birlikte denendiği için tek bir kuralın nedensel etkisi çıkarılamaz. Aynı tohum aynı başlangıcı sağlar, kararlar değişince sonraki zarlar ayrışabilir.

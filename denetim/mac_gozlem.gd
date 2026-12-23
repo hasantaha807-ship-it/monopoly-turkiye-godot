@@ -15,6 +15,12 @@ func siradaki_turu_baslat():
 	super()
 
 func _komutu_isle(ad: String, a: Array):
+	if ad == "takas_teklif":
+		kaydet("sunan:" + oyuncular[a[0]].isim)
+		kaydet("alan:" + oyuncular[a[1]].isim)
+	if ad in ["satin_al","insa","ihaleye_cikar","halk_yatirim"]:
+		kaydet(ad + ":" + oyuncular[aktif_oyuncu_indeksi].isim)
+	if ad == "hareket" and a[2]: kaydet("ekstra:" + oyuncular[aktif_oyuncu_indeksi].isim)
 	son = ad
 	kaydet(ad)
 	if ad == "hareket" and a[2]: kaydet("ekstra_zar")
@@ -24,6 +30,8 @@ func _komutu_isle(ad: String, a: Array):
 	await super(ad,a)
 
 func _takasi_uygula(t: Dictionary):
+	kaydet("anlasan:" + oyuncular[t.kimden].isim)
+	kaydet("kabul:" + oyuncular[t.kime].isim)
 	kaydet("takas_kabul")
 	super(t)
 

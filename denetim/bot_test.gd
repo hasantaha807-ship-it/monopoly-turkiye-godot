@@ -73,6 +73,26 @@ func run():
 		for yer in grup: g.mülkiyet_durumu[yer].sahip = 0
 		var ters = {"kimden":1,"ver":[],"al":grup,"ver_para":100,"al_para":0}
 		assert(not g._bot_takas_karari(0,ters))
+		# Ekstra zar hesabını olası bütün çiftler üzerinden bağımsız doğrula.
+		for pos in g.harita_sirasi.size():
+			o.konum = pos
+			var toplam = 0
+			for ilk in range(1,7):
+				for ek in range(1,4):
+					toplam += g._bot_inis_kirasi(0,ilk) - g._bot_inis_kirasi(0,ilk+ek)
+					if pos+ilk < g.harita_sirasi.size() and pos+ilk+ek >= g.harita_sirasi.size():
+						toplam += g.tur_maasi
+			assert(is_equal_approx(g._bot_ekstra_farki(0),toplam / 18.0))
+		g.mülkiyet_durumu[a].sahip = 1
+		var teklif = {"kimden":0,"ver":[],"al":[a],"ver_para":0,"al_para":0}
+		g.oyuncular[1].isim = "Kumarbaz Kemal"
+		g.oyuncular[1].para = 1500
+		o.isim = "Standart"
+		teklif.ver_para = g._bot_tekel_bedeli(0,a)
+		assert(not g._bot_takas_karari(1,teklif))
+		g._bot_takas_redleri["0:"+a] = 1
+		teklif.ver_para = g._bot_tekel_bedeli(0,a)
+		assert(g._bot_takas_karari(1,teklif))
 		g.free()
 		print("BOT PASS ",mod)
 	quit()
