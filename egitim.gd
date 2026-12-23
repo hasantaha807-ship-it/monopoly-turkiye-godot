@@ -188,11 +188,15 @@ func atla():
 	else: basla(bolum,adim+1)
 
 func kart(baslik,metin,notum,secimler):
-	var p = kutu(496,264,1208,552)
+	var p = kutu(0,0,1208,552)
+	p.position = (ekran.size - p.size) / 2.0
+	g.get_node("Arayuz/OyuncuPaneli").hide()
+	g._gosterge.get_parent().hide()
+	g.get_node("SansDestesi").hide()
 	yaz(p,baslik,39,50,ALTIN)
 	yaz(p,metin,135,36,Color.WHITE,117)
 	yaz(p,notum,283,36,MINT,68)
-	var w = (1128.0 - (secimler.size()-1)*20)/secimler.size()
+	var w = (p.size.x - 80 - (secimler.size()-1)*20)/secimler.size()
 	for i in secimler.size():
 		tus(p,secimler[i][0],40+i*(w+20),394,w,112,YESIL if i == 0 and not (bolum == 3 and adim == 1 and not ders_sonucu) else MAVI,secimler[i][1])
 
@@ -307,6 +311,11 @@ func kira(al,kalkan):
 	cerceve("Kalkan tek kullanımlık. Şimdi kullan veya sonraki kiraya sakla." if kalkan else ("Ece senin ülkene geldi. Onun ödemesini onayla ve kendi bakiyeni izle." if al else "Rakibin ülkesine geldin. Tutarı kontrol edip kirayı öde."))
 	g._kareye_vardi()
 	g.bildirim_paneli.scale = Vector2(1.38,1.38)
+	# Büyütülen ödeme penceresi ile sol sütun arasında boşluk bırak.
+	var sol = g.get_node("Arayuz/OyuncuPaneli")
+	var tur = g._gosterge.get_parent()
+	sol.position.x -= 24
+	tur.position.x = sol.position.x
 	odak(g.tamam_butonu,kira_bitir.bind(false))
 	if kalkan: odak(g._kalkan_butonu,kira_bitir.bind(true))
 
@@ -458,7 +467,7 @@ func dunya():
 		2:
 			g.tur_sayaci = 9
 			g._gostergeyi_guncelle()
-			cerceve("Soldaki kira çarpanını izle. Bu örnekte enflasyon normal düzeyde.")
+			cerceve("Kira çarpanının nasıl değiştiğine bak. Bu örnekte enflasyon normal düzeyde.")
 			kart("Enflasyon geliyor","Turizm haberi sona erdi. Türkiye’nin kirası 80 $.\nEnflasyon tüm tahtadaki kiraları artırır.","Şu an    ×1,00",[["Sonraki tura geç",enflasyon]])
 		3:
 			mulk("ABD",1,1)

@@ -44,6 +44,10 @@ func run():
 			if n==0 and a==1:
 				await tik(d.hedefler[3])
 				assert(d.siradaki(0)==1 and d.g.oyuncular[0].para==1700)
+			if d.g.bildirim_paneli.visible:
+				var tur = d.g._gosterge.get_parent()
+				assert(tur.get_index() < d.g.bildirim_paneli.get_index())
+				assert(tur.get_global_rect().end.x < d.g.bildirim_paneli.get_global_rect().position.x)
 			if n==3 and a==1:
 				await tik(d.hedefler[2])
 				assert(d.siradaki(3)==1)
@@ -56,6 +60,8 @@ func run():
 			await create_timer(2.6 if a==0 and n==0 else 0.1).timeout
 
 			assert(d.siradaki(n)==a+1)
+			var kart = d.hedefler[2].get_parent()
+			assert(kart.get_rect().get_center().is_equal_approx(d.ekran.size/2))
 			await tik(d.hedefler[2])
 	assert(not is_instance_valid(d.g))
 	assert(root.get_node("Global").oyuncu_sayisi == eski)

@@ -3250,6 +3250,7 @@ func _gostergeyi_kur():
 	kutu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	kutu.add_theme_stylebox_override("panel", _stil_kutusu(Color(0.05, 0.07, 0.1, 0.82), 10))
 	$Arayuz.add_child(kutu)
+	$Arayuz.move_child(kutu, bildirim_paneli.get_index())
 	_gosterge = Label.new()
 	_gosterge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gosterge.add_theme_font_size_override("font_size", 19)
