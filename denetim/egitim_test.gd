@@ -1,5 +1,25 @@
 extends SceneTree
 var d
+
+func yerlesim():
+	for b in d.hedefler:
+		if not b.is_visible_in_tree(): continue
+		var r = b.get_global_rect()
+		assert(Rect2(Vector2.ZERO,d.ekran.size).encloses(r))
+		for c in d.hedefler:
+			if c != b and c.is_visible_in_tree():
+				assert(not r.intersects(c.get_global_rect()))
+	for l in d.ekran.find_children("*","Label",true,false):
+		assert(l.get_parent().get_global_rect().encloses(l.get_global_rect()))
+	if d.g._halk_paneli.visible:
+		var panel = d.g._rehber.get_global_rect()
+		assert(panel.position.y > 104 and panel.end.y < 970)
+	if d.g._takas_gelen_paneli.visible:
+		assert("Süre sınırı yok" in d.g._takas_gelen_sayac.text)
+	if d.g._halk_paneli.visible or d.g._insa_paneli.visible or d.ders_sonucu:
+		assert(not d.g.get_node("SansDestesi").visible)
+		assert(not d.g._gosterge.get_parent().visible)
+
 func _initialize(): call_deferred("run")
 func tik(b):
 	await process_frame
@@ -39,8 +59,7 @@ func run():
 			print(n,"-",a)
 			assert(d.bolum==n and d.adim==a)
 			await create_timer(0.68 if n==1 and a==2 else 0.28).timeout
-			for b in d.hedefler:
-				assert(Rect2(0,0,1920,1080).encloses(b.get_global_rect()))
+			yerlesim()
 			if n==0 and a==1:
 				await tik(d.hedefler[3])
 				assert(d.siradaki(0)==1 and d.g.oyuncular[0].para==1700)
@@ -55,11 +74,13 @@ func run():
 			if n==1 and a==1 or n==2 and a<=1:
 				await tik(d.hedefler[4 if a==1 and n==2 else 2])
 				await create_timer(0.33).timeout
+				yerlesim()
 
 			await tik(d.hedefler[-1 if n==2 and a==1 or n==3 and a in [1,3] else 2])
 			await create_timer(2.6 if a==0 and n==0 else 0.1).timeout
 
 			assert(d.siradaki(n)==a+1)
+			yerlesim()
 			var kart = d.hedefler[2].get_parent()
 			assert(kart.get_rect().get_center().is_equal_approx(d.ekran.size/2))
 			await tik(d.hedefler[2])

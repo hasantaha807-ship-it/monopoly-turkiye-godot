@@ -4748,6 +4748,8 @@ func _takas_cevap_ver(kabul: bool):
 	_oyuncu_komutu("takas_cevap", [_yerel(), kabul])
 
 func _takas_sayacini_guncelle():
+	if egitim:
+		return
 	if _takas_gelen_paneli and _takas_gelen_paneli.visible:
 		var kalan = maxi(0, int(ceil((_takas_bitis - Time.get_ticks_msec()) / 1000.0)))
 		_takas_gelen_sayac.text = "Cevap için " + str(kalan) + " sn  (süre dolarsa reddedilmiş sayılır)"

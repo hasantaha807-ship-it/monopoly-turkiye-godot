@@ -187,12 +187,17 @@ func atla():
 	if adim == 3: liste()
 	else: basla(bolum,adim+1)
 
-func kart(baslik,metin,notum,secimler):
-	var p = kutu(0,0,1208,552)
-	p.position = (ekran.size - p.size) / 2.0
+func yanlari_gizle():
 	g.get_node("Arayuz/OyuncuPaneli").hide()
 	g._gosterge.get_parent().hide()
 	g.get_node("SansDestesi").hide()
+
+func kart(baslik,metin,notum,secimler):
+	var p = kutu(0,0,1208,552)
+	p.position = (ekran.size - p.size) / 2.0
+	yanlari_gizle()
+	g.zar_paneli.hide()
+	g._takas_parilti_guncelle([])
 	yaz(p,baslik,39,50,ALTIN)
 	yaz(p,metin,135,36,Color.WHITE,117)
 	yaz(p,notum,283,36,MINT,68)
@@ -310,6 +315,8 @@ func satin_al(s):
 func kira(al,kalkan):
 	cerceve("Kalkan tek kullanımlık. Şimdi kullan veya sonraki kiraya sakla." if kalkan else ("Ece senin ülkene geldi. Onun ödemesini onayla ve kendi bakiyeni izle." if al else "Rakibin ülkesine geldin. Tutarı kontrol edip kirayı öde."))
 	g._kareye_vardi()
+	if al:
+		g.bildirim_yazisi.text = "[center]\n[b][color=gold]KİRA GELİRİ[/color][/b]\n\nEce, Avustralya’ya geldi.\n\n[b]Alacağın kira    %d $[/b]\n\nOnaylayınca para Ece’den sana geçer.[/center]" % g.bekleyen_kira.miktar
 	g.bildirim_paneli.scale = Vector2(1.38,1.38)
 	# Büyütülen ödeme penceresi ile sol sütun arasında boşluk bırak.
 	var sol = g.get_node("Arayuz/OyuncuPaneli")
@@ -362,6 +369,7 @@ func ekonomi():
 			odak(g.pas_butonu,uyar.bind("Çekilirsen Ece kazanır. Bu denemede yeşil düğmeyle teklif ver."),false)
 		3:
 			mulk("Ispanya",1)
+			yanlari_gizle()
 			g._takas = {"kimden":1,"kime":0,"ver":["Ispanya"],"ver_para":100,"al":["Kanada"],"al_para":0}
 			g._takas_gelen_panelini_goster()
 			g._takas_gelen_sayac.text = "Eğitim   ·   Süre sınırı yok"
@@ -371,6 +379,7 @@ func ekonomi():
 					odak(b,takas.bind(b.text == "KABUL ET"))
 
 func insa_ac():
+	yanlari_gizle()
 	g._on_insa_butonu_basildi()
 	cerceve("İki ülke de boş. Bedeli ve kira artışını karşılaştır, birini seç.")
 	if await bekle():
@@ -396,6 +405,8 @@ func takas(kabul):
 	sonuc("Takas tamamlandı" if kabul else "Tekeli korudun","İspanya’yı ve 100 $ aldın. Kanada’yı verince\nRusya’daki tekel bonusunu kaybettin." if kabul else "Kanada ve Rusya sende kaldı.\nİnşaat yapmaya devam edebilirsin.","Rusya kirası    %d $     ·     Bakiye    %d $" % [g._kira_hesapla("Rusya"),g.oyuncular[0].para])
 
 func yonetim():
+	if adim in [1,3]:
+		yanlari_gizle()
 	mulk("Kanada",0,0,[42,42,26,16][adim],0 if adim < 2 else 2)
 	match adim:
 		0:
@@ -414,6 +425,7 @@ func yonetim():
 			if await bekle(): odak(g._halk_listesi.get_child(0).get_child(0).get_child(2),yatir)
 
 func halk_ac():
+	yanlari_gizle()
 	g._on_halk_butonu_basildi()
 	cerceve("42/100 refahı gösterir. Yönetim türlerini görmek için Dengeli’ye dokun.")
 	if await bekle(): odak(g._halk_listesi.get_child(0).get_child(0).get_child(1),karsilastir)
@@ -423,6 +435,9 @@ func karsilastir():
 	sonuc("Gelir ve refah","Sosyal devlet refah kaybını yavaşlatır.\nAğır vergi kirayı ve refah kaybını artırır.","Dengeli yönetim standart değerleri kullanır.")
 
 func politika(n = -1):
+	# Tam ekran kapsayıcıyı merkezden ölçekle. Vurgular son ölçüleri kullanır.
+	g._halk_paneli.pivot_offset = ekran.size / 2.0
+	g._halk_paneli.scale = Vector2(0.92,0.92)
 	g._yonetim_ac("Kanada")
 	if n >= 0: g._yonetim_incele("Kanada",n)
 	cerceve("Üç sütunu karşılaştır. Bu alıştırmada Ağır vergi’yi seç." if n != 2 else "Kira artışına ve refah kaybına bak. Onaylayınca yönetim 3 tur kilitlenir.")
