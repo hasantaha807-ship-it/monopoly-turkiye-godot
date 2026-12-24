@@ -104,3 +104,14 @@ python denetim/karsilastir.py ../A.jsonl ../B.jsonl ../rapor
 A serisinde 420 kabulün tümü Ekrem'in Kemal'e yaptığı tekliflerdi. B'de teklif veren dört profil de anlaşma yaptı. Retten sonra botlar fiyat yükseltebiliyor ve satıcı nakit sıkışıklığını dikkate alıyor. Ekrem'in ihale ve teklif iştahı azaltıldı, Tülay'ın ihale ve inşaat bütçesi artırıldı. Ücretli ekstra zar tercihi 18 olasılığın kira ve başlangıç geliri farkına bağlı. Kartla ücretsiz kullanım korundu.
 
 Ortalama 37,16 → 36,73 tam tur, medyan iki seride de 36. Son sıradan galibiyet 51/998 → 65/999. Borç ihaleleri 20.536 → 21.396. Takas ve galibiyet dağılımı iyileşse de Tülay'ın kazanma oranında belirgin iyileşme yok. Değişiklikler birlikte denendiği için tek bir kuralın nedensel etkisi çıkarılamaz. Aynı tohum aynı başlangıcı sağlar, kararlar değişince sonraki zarlar ayrışabilir.
+
+## Test 3 ve Test 4
+
+Test 3 için d0703ac sürümündeki 1.000 kayıt kullanıldı. Test 4 aynı 125 tohum, dört koltuk rotasyonu ve iki modla 12 FPS'de 1.000 yeni maçı tamamladı. Rapor komutunun sonuna 3 4 ekle. Tülay'ın toplamı 185 → 219, borç ihaleleri 21.396 → 20.301, kabul edilen takaslar 1.101 → 1.351. Satıcı ve çekilen oyuncular için tekel engelleme primi kaldırıldı. Tülay tekel için daha fazla bütçe ayırabiliyor. Satış seçiminde borcun karşılanmayan kısmı hesaba katılıyor.
+
+| Mod | Tülay | Kemal | Ekrem | Standart | Son sıradan galibiyet |
+|---|---:|---:|---:|---:|---:|
+| Türkiye | 96 → 118 | 124 → 98 | 148 → 145 | 132 → 139 | 28 → 34 |
+| Dünya | 89 → 101 | 122 → 127 | 138 → 137 | 151 → 135 | 37 → 27 |
+
+Türkiye'de Kemal'in düşüşü ve Dünya'daki geri dönüşler izlenmeli. Ayaklanma kuralları değişmedi. 500 Dünya maçında 53 → 47 ayaklanma görüldü. İlk 96 maç ayrıca yeni gözlemciyle Test 3'te tekrarlandı. Bu alt grupta ihale sonrası 150 altında nakit kalan kazanımlar 133 → 35, aynı sıradaki ek borç kontrolleri 839 → 753. Ölçümler ayrı oyuncu sayısı değildir. Aynı tohum kümesinde ayar yapıldığından yeni tohumlarla doğrulama gerekir.

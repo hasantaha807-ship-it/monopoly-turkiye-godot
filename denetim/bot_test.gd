@@ -93,6 +93,28 @@ func run():
 		g._bot_takas_redleri["0:"+a] = 1
 		teklif.ver_para = g._bot_tekel_bedeli(0,a)
 		assert(g._bot_takas_karari(1,teklif))
+		for yer in grup: g.mülkiyet_durumu[yer].sahip = 1
+		g.ihale_verileri = {"sehir":a,"satici":1,"cekilenler":[]}
+		var normal = g._bot_ihale_siniri(0)
+		g.ihale_verileri.satici = 2
+		assert(g._bot_ihale_siniri(0) > normal)
+		g.ihale_verileri.cekilenler = [1]
+		assert(g._bot_ihale_siniri(0) == normal)
+		o.isim = "Temkinli Tülay"
+		var tek = g._bot_ihale_siniri(0)
+		for yer in grup:
+			if yer != a: g.mülkiyet_durumu[yer].sahip = 0
+		assert(g._bot_ihale_siniri(0) > tek)
+		assert(g._bot_ihale_yedegi(0,false) >= 250)
+		o.isim = "Emlakçı Ekrem"
+		assert(g._bot_ihale_yedegi(0,false) >= 150)
+		# Taban bedeli borcu kapatacak mülkü seç, teklif sırasına bağlı kalma.
+		g.mülkiyet_durumu.clear()
+		for yer in [a,b]:
+			g.mülkiyet_durumu[yer] = {"sahip":0,"seviye":0}
+		o.para = -100
+		var secenekler = [{"sehir_adi":a,"satis_bedeli":30},{"sehir_adi":b,"satis_bedeli":100}]
+		assert(g._bot_satis_sec(0,secenekler) == b)
 		g.free()
 		print("BOT PASS ",mod)
 	quit()

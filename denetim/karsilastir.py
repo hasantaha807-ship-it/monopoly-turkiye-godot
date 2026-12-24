@@ -1,4 +1,4 @@
-"""Karşılaştırma: python denetim/karsilastir.py A.jsonl B.jsonl rapor_klasoru"""
+"""Karşılaştırma: python denetim/karsilastir.py A.jsonl B.jsonl rapor_klasoru [3 4]"""
 import csv
 import html
 import json
@@ -74,10 +74,17 @@ def main():
     a,b = [read(p) for p in sys.argv[1:3]]
     if a.keys()!=b.keys() or not a:
         raise ValueError('Seriler eşleşmiyor')
+    old,new = (int(n) for n in sys.argv[4:6]) if len(sys.argv)==6 else (2,3)
     out = Path(sys.argv[3])
     out.mkdir(exist_ok=True,parents=True)
     flat = [{'seri':label, **{k:v for k,v in r.items() if k!='olay'}, **r.get('olay',{})}
             for label,data in [('A',a),('B',b)] for r in data.values()]
+    # Eski gözlemcinin izlemediği ölçümler sıfır gibi görünmesin.
+    if old < 4 <= new:
+        for row in flat:
+            if row['seri']=='A':
+                for k in ['borc','tekrar_borc','dusuk_nakit','grev']+['ihale_aldi:'+n for n in NAMES]:
+                    row[k]=''
     with (out/'maclar.csv').open('w',encoding='utf-8-sig',newline='') as f:
         w = csv.DictWriter(f,fieldnames=list(dict.fromkeys(k for r in flat for k in r)),delimiter=';',restval=0)
         w.writeheader()
@@ -94,7 +101,7 @@ div{overflow:auto}@media(max-width:600px){body{padding:12px;font-size:14px}td,th
     page += f'<p>Her seride {len(a)} maç. A önceki sürüm, B güncellenmiş sürüm. Mod, başlangıç tohumu, oturma düzeni, hız ve tur sınırı eşleştirildi. Kararlar değiştikçe zar dizileri ayrılabilir.</p>'
     page += '<h2>İki mod birlikte</h2>'
     left,right = metrics(list(a.values())),metrics(list(b.values()))
-    page += table(['Gösterge','A · Test 2','B · Test 3','Fark'],[
+    page += table(['Gösterge',f'A · Test {old}',f'B · Test {new}','Fark'],[
         (k,left[k],right[k],f'{right[k]-left[k]:+.2f}'.rstrip('0').rstrip('.'))
         for k in left])
     page += '<p>Kabul oranındaki fark yüzde puan olarak verilmiştir. Maç, ihale, teklif ve galibiyet sayıları toplamdır. Tur sayıları oyuncuların sırayla oynadığı tam turları gösterir.</p>'
@@ -115,6 +122,8 @@ div{overflow:auto}@media(max-width:600px){body{padding:12px;font-size:14px}td,th
                     c.update(r['olay'])
             page += '<div>'+table([label,'Önerdi','Anlaştı','Geldi','Kabul etti','Ekstra zar','İnşaat'],
                  [[n]+[c[k+':'+n] for k in ['sunan','anlasan','alan','kabul','ekstra','insa']] for n in NAMES])+'</div>'
+    if old < 4 <= new:
+        page += "<p>CSV dosyasında A serisinin boş bırakılan borç, tekrar_borc, dusuk_nakit, grev ve ihale_aldi sütunları bu sürümde ölçülmedi. Borç ihaleleri her iki sürümde kaydedildi.</p>"
     page += """<h2>Nasıl okunur?</h2><p>Önerdi, botun gönderdiği teklif sayısıdır. Anlaştı, karşı tarafın kabul ettiği teklif sayısıdır. Geldi ve Kabul etti sütunları aynı işlemi satıcı açısından gösterir. Bir anlaşma iki ayrı işlem sayılmaz.</p><p>Tablolar sadece biten maçları içerir. Son sıradan galibiyet, 12. tam tur sonunda aktif oyuncular arasında toplam serveti tek başına en düşük olan oyuncunun kazanmasıdır. Aralıklar, her modda dört oturma düzenini koruyarak tohumları 2.000 kez yeniden örnekler. Birden çok karşılaştırma için düzeltme yapılmadı. Sonuçlar insan oyuncuları veya ağ performansını temsil etmez.</p></body></html>"""
     (out/'rapor.html').write_text(page,encoding='utf8')
 

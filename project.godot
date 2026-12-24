@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="monopoly fantazisel"
-config/version="3.5-test.3"
+config/version="3.5-test.4"
 run/main_scene="uid://dcp8t54gln1p3"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.08, 0.04, 0.12, 1)

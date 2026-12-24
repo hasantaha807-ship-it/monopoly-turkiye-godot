@@ -52,3 +52,25 @@ func _tur_tamamlandi():
 		var alt = aktif.map(func(i): return _servet(i)).min()
 		var aday = aktif.filter(func(i): return _servet(i) == alt)
 		if aday.size() == 1: sonuncu = aday[0]
+
+var son_borc_sirasi = -1
+
+func borc_kontrolu():
+	if son_borc_sirasi != sira_sayisi:
+		kaydet("borc")
+		son_borc_sirasi = sira_sayisi
+	else:
+		kaydet("tekrar_borc")
+	super()
+
+func _ihale_sonuclandir():
+	var i = ihale_verileri.kazanan_indeks
+	super()
+	if i >= 0:
+		kaydet("ihale_aldi:" + oyuncular[i].isim)
+		if oyuncular[i].para < 150: kaydet("dusuk_nakit")
+
+func _halk_degistir(s: String, fark: int, taban := 0):
+	var once = _halk(s)
+	super(s, fark, taban)
+	if once >= 25 and _halk(s) < 25: kaydet("grev")

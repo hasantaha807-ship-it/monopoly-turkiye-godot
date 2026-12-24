@@ -249,7 +249,7 @@ const BOT_KISILIKLERI := {
 	# Her şeyi alır, ihalede coşar, parasını tuğlaya gömer
 	"Emlakçı Ekrem": {"risk_yedegi": 0.9, "tekel_teklifi": 1.55, "alim_yedek": 0, "ihale": 1.18, "ihale_yedek": 50, "insa_yedek": 150, "insa_kat": 3, "yukselt_yedek": 0, "ekstra": 20, "ekstra_para": 600, "kefalet": 300, "tepki": 50, "takas": 28, "takas_esik": 1.05, "halk_esik": 30, "ihanet": 0},
 	# Kenara para koyar, ihalede ucuzcudur, hapiste beklemeyi kefalete tercih eder
-	"Temkinli Tülay": {"risk_yedegi": 1.5, "tekel_teklifi": 1.4, "alim_yedek": 350, "ihale": 0.98, "ihale_yedek": 250, "insa_yedek": 350, "insa_kat": 1, "yukselt_yedek": 400, "ekstra": 0, "ekstra_para": 99999, "kefalet": 900, "tepki": 25, "takas": 10, "takas_esik": 1.25, "halk_esik": 50, "ihanet": 0},
+	"Temkinli Tülay": {"risk_yedegi": 1.5, "tekel_teklifi": 1.5, "alim_yedek": 250, "ihale": 1.06, "tekel_primi": 0.15, "ihale_yedek": 250, "insa_yedek": 300, "insa_kat": 2, "yukselt_yedek": 350, "ekstra": 0, "ekstra_para": 99999, "kefalet": 900, "tepki": 25, "takas": 18, "takas_esik": 1.18, "halk_esik": 50, "ihanet": 0},
 	# Ekstra zara bayılır, riskten korkmaz
 	"Kumarbaz Kemal": {"risk_yedegi": 0.6, "tekel_teklifi": 1.5, "alim_yedek": 0, "ihale": 1.1, "ihale_yedek": 100, "insa_yedek": 150, "insa_kat": 2, "yukselt_yedek": 100, "ekstra": 70, "ekstra_para": 400, "kefalet": 300, "tepki": 70, "takas": 25, "takas_esik": 1.0, "halk_esik": 30, "ihanet": 50},
 }
@@ -2665,7 +2665,9 @@ func _bot_satis_sec(i: int, liste: Array) -> String:
 				kayip += (gelir - _kira_halk_payi(diger, gelir)) * oran
 		# Fazla nakit için gereksiz yere büyük bir gelir kaynağından vazgeçme.
 		var puan = kayip / maxi(1, mini(borc, m.satis_bedeli))
-		if m.satis_bedeli < borc: puan *= 1.25
+		# Benzer gelir kaybında tek satışla borcu kapatmayı tercih et.
+		if m.satis_bedeli < borc:
+			puan *= 1.25 + 1.25 * (1.0 - float(m.satis_bedeli) / borc)
 		if puan < en_az:
 			en_az = puan
 			hedef = s
@@ -2851,7 +2853,9 @@ func _ihalede_aday_kalmadi() -> bool:
 # Bot bu şehre en fazla ne öder? Grubunu tamamlıyorsa çok, rakibinkini bozuyorsa biraz daha fazla
 func _bot_ihale_yedegi(i: int, kelepir: bool) -> int:
 	var taban = int(_kisilik(i).ihale_yedek)
-	return maxi(_bot_kira_riski(i), mini(100, taban) if kelepir else taban)
+	var risk = _bot_kira_riski(i)
+	# İhale sonrası bir sonraki tur için nakit bırak.
+	return maxi(risk, mini(100, taban) if kelepir else maxi(150, taban))
 
 func _bot_ihale_siniri(i: int) -> int:
 	var s = ihale_verileri["sehir"]
@@ -2872,10 +2876,13 @@ func _bot_ihale_siniri(i: int) -> int:
 			bende += 1
 		else:
 			rakipte[sahip] = rakipte.get(sahip, 0) + 1
-	if bende == grup.size() - 1:
-		carpan += 0.6
+	if grup.size() > 1 and bende == grup.size() - 1:
+		carpan += 0.6 + float(_kisilik(i).get("tekel_primi", 0.0))
 	else:
 		for sahip in rakipte:
+			# Satıcı kendi ihalesine giremez. Onu engellemek için fazladan ödeme.
+			if sahip == ihale_verileri.satici or sahip in ihale_verileri.cekilenler:
+				continue
 			if rakipte[sahip] == grup.size() - 1:
 				carpan += 0.3
 	return int(deger * carpan * float(_kisilik(i)["ihale"]))
